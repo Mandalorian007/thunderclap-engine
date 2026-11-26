@@ -581,6 +581,8 @@ export class ParticleSystem implements Drawable {
   private readonly renderGroup: GPUBindGroup | null;
   private readonly soft: SoftDepth | null = null;
   private readonly counter: AliveCounter | null = null;
+  /** This frame's count runs after the collide pass (`prepare` cleared it, `afterOpaque` runs it). */
+  private countAfterCollide = false;
   /** `destroy` ran (a queued warm then drops itself). */
   private destroyed = false;
   private readonly fx: Fx | null = null;
@@ -1468,8 +1470,13 @@ export class ParticleSystem implements Drawable {
     if (fx) this.uploadTables(fx);
     const counter = this.counter;
     if (counter?.state === 'copied') this.readAlive(counter);
-    const count = counter?.state === 'idle';
-    if (count) encoder.clearBuffer(counter.count);
+    const idle = counter?.state === 'idle';
+    if (idle) encoder.clearBuffer(counter.count);
+    // With depth collision the count waits for the collide pass (afterOpaque): counted here, a
+    // drop a slow frame carried past a surface is counted where it would be before collision
+    // puts it back (fx3's `belowSlab` read up to 2.5% of the rain that way on 15 fps frames).
+    this.countAfterCollide = idle && !!this.collider && !!this.collide;
+    const count = idle && !this.countAfterCollide;
     const pass = encoder.beginComputePass({ label: 'particles' });
     pass.setBindGroup(0, this.computeGroup);
     if (this.spawnCount > 0) {
@@ -1703,7 +1710,18 @@ export class ParticleSystem implements Drawable {
       pass.setPipeline(col.pipeline);
       pass.setBindGroup(0, col.group!);
       pass.dispatchWorkgroups(Math.ceil(this.capacity / 64));
+      const counter = this.counter;
+      if (this.countAfterCollide && counter?.state === 'idle') {
+        pass.setPipeline(counter.pipeline);
+        pass.setBindGroup(0, counter.group);
+        pass.dispatchWorkgroups(Math.ceil(this.capacity / 64));
+      }
       pass.end();
+      if (this.countAfterCollide && counter?.state === 'idle') {
+        encoder.copyBufferToBuffer(counter.count, 0, counter.read, 0, 8);
+        counter.state = 'copied';
+      }
+      this.countAfterCollide = false;
     }
   }
 

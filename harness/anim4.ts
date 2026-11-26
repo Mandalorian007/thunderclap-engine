@@ -337,11 +337,16 @@ function step(dt: number): void {
     instance[8] = -s;
     instance[10] = c;
     const before = state.tipLag;
+    let step = dt;
     if (teleportArmed && state.time >= TELEPORT_AT) {
       teleportArmed = false;
       teleport();
+      // The teleport frame steps a 60 Hz frame whatever the real one was: the spec compares the
+      // tip's lag either side of it, and on a 100 ms frame the turning alone moves the lag by
+      // more than the 0.05 the jolt check allows (0.069 on a loaded headless run).
+      step = Math.min(dt, 1 / 60);
     }
-    updateSpringChain(pose, skeleton, world, cape, instance, dt);
+    updateSpringChain(pose, skeleton, world, cape, instance, step);
     poseToWorld(skeleton, pose, world);
     const o = (CAPE_TIP - CAPE_ROOT) * 3;
     state.tipLag = Math.hypot(

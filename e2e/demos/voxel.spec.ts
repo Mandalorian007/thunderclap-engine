@@ -163,6 +163,18 @@ const pageErrors = () => errors.filter((e) => !/pointer ?lock/i.test(e));
 test('boots with every chunk meshed and draws under 200 calls', async ({ page, wrapper }) => {
   await open(page, wrapper);
   await frames(2);
+  // The first frames after the last chunk lands draw directly while the core builds its bundles;
+  // WebKit can still be there two frames in (180 calls for 171 chunks, then 2). The budget is for
+  // the settled world.
+  await expect
+    .poll(
+      async () => {
+        const r = await read();
+        return r.drawCalls < Math.min(200, r.chunksSolid);
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
   const s = await read();
   expect(s.chunks).toBe(CHUNK_COUNT);
   expect(s.chunksSolid).toBeGreaterThan(64);

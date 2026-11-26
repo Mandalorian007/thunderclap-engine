@@ -683,9 +683,7 @@ describe('ParticleSystem extended kernel', () => {
   it('collide pushes out along the surface normal, not back along the view ray', () => {
     // A view-ray push moves a resting drop toward the camera every frame (ws/fx-5: drops born
     // 3 units from the fx3 slab's front edge crept off it in 1.8 s).
-    expect(PARTICLE_COLLIDE_WGSL).toContain(
-      'p.pos.xyz + n * (max(dot(hit - p.pos.xyz, n), 0.0) + 1e-3)',
-    );
+    expect(PARTICLE_COLLIDE_WGSL).toContain('put = at + n * (max(dot(hit - at, n), 0.0) + 1e-3)');
     expect(PARTICLE_COLLIDE_WGSL).not.toContain('hit - ray * 1e-3');
   });
 
@@ -707,7 +705,7 @@ describe('ParticleSystem extended kernel', () => {
     expect(PARTICLE_COLLIDE_WGSL).toContain('thickness');
     expect(hash(PARTICLE_WORLD_COMPUTE_WGSL)).toMatchInlineSnapshot(`"f7ccc303"`);
     expect(hash(PARTICLE_EXT_COMPUTE_WGSL)).toMatchInlineSnapshot(`"c1bf216a"`);
-    expect(hash(PARTICLE_COLLIDE_WGSL)).toMatchInlineSnapshot(`"44580895"`);
+    expect(hash(PARTICLE_COLLIDE_WGSL)).toMatchInlineSnapshot(`"c3e040e0"`);
   });
 
   it('sub-emission: interns onDeath/onLife descriptors one level deep and dispatches subspawn', () => {

@@ -244,7 +244,15 @@ test('orientation flips do not leak GPU textures or buffers', async ({ page, wra
       buf.delete(this);
       return destroyBuffer.call(this);
     };
-    (window as unknown as { __gpuLive: () => number[] }).__gpuLive = () => [tex.size, buf.size];
+    // The pipeline warmer's 1×1 scratch targets (labels "warm …") are one per format, made the
+    // first time a pipeline of that format warms (which can land a second into the scene, after
+    // the baseline): a bounded cache, not a per-resize target, so they are not counted.
+    const counted = (s: Set<GPUTexture | GPUBuffer>) =>
+      [...s].filter((o) => !o.label.startsWith('warm ')).length;
+    (window as unknown as { __gpuLive: () => number[] }).__gpuLive = () => [
+      counted(tex),
+      counted(buf),
+    ];
   });
   const frame = await openGameHarness(page, wrapper);
   const live = () =>

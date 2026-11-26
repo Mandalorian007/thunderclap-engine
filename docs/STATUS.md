@@ -228,9 +228,12 @@ The PM keeps this current. Workstreams run on `ws/<name>` branches in their own 
 | 2.0-1 | S0 server foundation + net seam research (proposal only) | — | ROADMAP S0 | E-041 | ✅ accepted: `docs/design/2.0/server.md`, E-042 |
 | 2.0-4…2.0-9 | B6–B8, C10–C12, E4–E28, D1–D9, F1–F4, EV/FV fixes (wave detail in CHANGELOG 2.0.0 and `forgewilds/docs/roadmap/phase-9.md`) | ws/* and forgewilds PRs #810, #812–#831 | — | E-041, E-042 | ✅ landed: 2.0.0-next.1…next.34, server-v0.1…v0.15 |
 | 2.0-10 | Store lock waits out a spawning child's handle copy (the 2.0.0 publish CI flake) | ws/store-flakes | — | E-042 | ✅ b69280b, in 2.0.1 / server-v0.15.1 |
+| 2.0-11 | Last Rune WebKit reports: SnapshotRenderer same-task copy (2.0.2), FullscreenPass warm `live` (2.0.3), unconfigured canvas recovered in `endFrame` (2.0.4) | ws/snapshot-webkit, ws/warm-live, main | — | — | ✅ 2.0.2–2.0.4 (cut with `--skip-checks`; local e2e had 3 failures) |
+| 2.0-12 | Release gate green again: swept particle depth-collision (no tunnelling on slow frames), count after collide; leak-test and cape-jolt test fixes | main | — | — | ✅ 2.0.5 |
 
 ## Gates
 
+- **CI e2e (open, 2026-11-26):** the `e2e` job (SwiftShader on GitHub's Linux runners) has not passed on any push: the WebGPU device drops at random there and the matrix doesn't finish in 20 minutes. The e2e gate is the Mac run in `pnpm release`. Whether to make the job manual-only or a smaller smoke set is waiting on the user (docs/releasing.md, "The e2e job on GitHub").
 - **Gate 2.0, met 2026-11-15 at `5803857` (v2.0.0):** Forge Wilds runs client and server on the engine at feature parity (Forge phase 9, evaluator FV2; its last hitch fixed Forge-side in G13, forgewilds #833, on 2.0.1). 2.0.0 published to `latest`; 2.0.1 (`ea11b50`, server-v0.15.1) the same day with the tc-store lock fix. The Last Rune 0 px.
 - **Gate A (after wave 1), met 2026-11-05 at `e340ed7`:** `pnpm check` and the e2e matrix green on `main`; 2D harness pages pixel-identical before and after camera + transforms; `ARCHITECTURE.md` *Today* text matches the code.
 - **Gate C (after wave 3), met 2026-11-05, closed at `1ebca03`:** mesh page lit by the lighting block (`af36d1c`); streamed mesh updates without a main-thread copy (`bde5299`); two views per frame (`749b992`); template boots with gestures and pointers from `createGame` (`8f3cb9d`). ARCHITECTURE *Planned* lines current and principle 4 reworded (`1ebca03`).

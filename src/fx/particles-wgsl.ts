@@ -727,9 +727,10 @@ export const PARTICLE_WORLD_RENDER_WGSL = fxRenderWgsl(true);
  * than \`thickness\` (view-ray units) is pushed out along the surface normal (from the depth's
  * neighbours) onto the surface, so a resting particle does not creep along the view ray, and its
  * velocity is reflected about that normal, scaled by
- * \`bounce\` normally and by \`1 - friction\` tangentially. A particle deeper than that is
- * swept: if its position one step back (\`pos - vel * dt\`) was in front of the scene it
- * crossed the surface this frame and is put back there, so a slow frame does not tunnel.
+ * \`bounce\` normally and by \`1 - friction\` tangentially. Any other particle has its last step
+ * (\`pos - vel * dt\` to \`pos\`) swept in screen space: if it crossed a surface this frame it is
+ * put back at the last point in front, so a slow frame does not tunnel, even clean through a
+ * thin object into open air.
  */
 export const PARTICLE_COLLIDE_WGSL = /* wgsl */ `
 ${fxCommon(true)}
@@ -754,21 +755,81 @@ fn scene_at(px: vec2i, dims: vec2i) -> vec3f {
   return unproject(ndc, d);
 }
 
+// Target-pixel position and depth of a world point; w is 0 when it is off screen or behind the eye.
+fn to_screen(w: vec3f) -> vec4f {
+  let clip = col.view_proj * vec4f(w, 1.0);
+  if (clip.w <= 1e-5) { return vec4f(0.0); }
+  let ndc = clip.xyz / clip.w;
+  if (any(abs(ndc.xy) > vec2f(1.0)) || ndc.z < 0.0 || ndc.z > 1.0) { return vec4f(0.0); }
+  return vec4f(col.viewport.xy + (ndc.xy * vec2f(0.5, -0.5) + 0.5) * col.viewport.zw, ndc.z, 1.0);
+}
+fn ndc_of(px: vec2f) -> vec2f {
+  return (px - col.viewport.xy) / col.viewport.zw * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
+}
+fn depth_at(px: vec2f, dims: vec2i) -> f32 {
+  return textureLoad(scene_depth, clamp(vec2i(px), vec2i(0), dims - 1), 0);
+}
+// Behind the scene at a screen point (s from to_screen).
+fn behind(s: vec4f, dims: vec2i) -> bool {
+  if (s.w == 0.0) { return false; }
+  let d = depth_at(s.xy, dims);
+  return d < 1.0 && s.z > d;
+}
+
 @compute @workgroup_size(64) fn collide(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;
   if (i >= arrayLength(&particles)) { return; }
   var p = particles[i];
   if (p.life.x >= p.life.y) { return; }
-  let clip = col.view_proj * vec4f(p.pos.xyz, 1.0);
-  if (clip.w <= 1e-5) { return; }
-  let ndc = clip.xyz / clip.w;
-  if (any(abs(ndc.xy) > vec2f(1.0)) || ndc.z < 0.0 || ndc.z > 1.0) { return; }
   let dims = vec2i(textureDimensions(scene_depth));
-  let px = vec2i(col.viewport.xy + (ndc.xy * vec2f(0.5, -0.5) + 0.5) * col.viewport.zw);
-  let d = textureLoad(scene_depth, clamp(px, vec2i(0), dims - 1), 0);
-  if (d >= 1.0 || ndc.z <= d) { return; }
-  let near = unproject(ndc.xy, 0.0);
-  let hit = unproject(ndc.xy, d);
+  // Where the particle meets the scene: the screen point (sp) behind the surface, and the point
+  // it is put back to. A particle behind the scene within thickness is pushed out onto the
+  // surface along its normal; otherwise the step it just took is swept.
+  var sp = to_screen(p.pos.xyz);
+  var at = p.pos.xyz;
+  var put = p.pos.xyz;
+  var push = false;
+  if (behind(sp, dims)) {
+    let hit = unproject(ndc_of(sp.xy), depth_at(sp.xy, dims));
+    push = length(p.pos.xyz - hit) <= col.params.z;
+  }
+  if (!push) {
+    // The step from one frame back (\`pos - vel * dt\`) marched in screen space, about one
+    // sample per 2 px (at most 16), from its start: the first sample behind the scene and close
+    // enough to the surface to have just crossed it is the hit. At the start (one step back was
+    // already just inside) it is pushed out like a resting particle; further on, the particle
+    // goes back to the last sample in front. A slow frame then cannot carry a drop through a
+    // slab into open air below it, where its end point is in front of the ground and a test of
+    // the end alone misses it.
+    let prev = p.pos.xyz - p.vel.xyz * col.params.w;
+    let s0 = to_screen(prev);
+    let s1 = to_screen(p.pos.xyz);
+    let span = select(2.0, length(s1.xy - s0.xy), s0.w > 0.0 && s1.w > 0.0);
+    let steps = u32(clamp(ceil(span / 2.0), 1.0, 16.0));
+    let reach = max(col.params.z, length(p.pos.xyz - prev) / f32(steps));
+    var last = prev;
+    var found = false;
+    for (var k = 0u; k <= steps; k++) {
+      let w = mix(prev, p.pos.xyz, f32(k) / f32(steps));
+      let s = to_screen(w);
+      if (behind(s, dims)) {
+        let h = unproject(ndc_of(s.xy), depth_at(s.xy, dims));
+        if (length(w - h) <= reach) {
+          sp = s;
+          at = w;
+          push = k == 0u;
+          found = true;
+        }
+        break;
+      }
+      last = w;
+    }
+    if (!found) { return; }
+    put = last;
+  }
+  let px = vec2i(sp.xy);
+  let near = unproject(ndc_of(sp.xy), 0.0);
+  let hit = unproject(ndc_of(sp.xy), depth_at(sp.xy, dims));
   let ray = normalize(hit - near);
   // The normal from pixel centres only: \`hit\` sits at the particle's sub-pixel position with the
   // centre's depth, off the surface by that offset times the depth slope, so a difference taken
@@ -785,21 +846,12 @@ fn scene_at(px: vec2i, dims: vec2i) -> vec3f {
   var n = cross(sx, sy);
   if (dot(n, n) < 1e-12) { n = -ray; } else { n = normalize(n); }
   if (dot(n, ray) > 0.0) { n = -n; }
-  // Out along the surface normal onto the plane through the hit, not back along the view ray:
-  // a ray push moves a resting particle toward the camera by its sink depth over tan(grazing
-  // angle) every frame, and it creeps off the front edge. dot(hit - pos, n) >= 0 and is at
-  // most the depth behind the surface, so a noisy normal cannot throw the particle far.
-  var put = p.pos.xyz + n * (max(dot(hit - p.pos.xyz, n), 0.0) + 1e-3);
-  if (length(p.pos.xyz - hit) > col.params.z) {
-    // Deeper than thickness: a hit only if one step back it was in front of the scene.
-    let prev = p.pos.xyz - p.vel.xyz * col.params.w;
-    let pc = col.view_proj * vec4f(prev, 1.0);
-    if (pc.w <= 1e-5) { return; }
-    let pn = pc.xyz / pc.w;
-    if (any(abs(pn.xy) > vec2f(1.0)) || pn.z < 0.0 || pn.z > 1.0) { return; }
-    let ppx = vec2i(col.viewport.xy + (pn.xy * vec2f(0.5, -0.5) + 0.5) * col.viewport.zw);
-    if (pn.z > textureLoad(scene_depth, clamp(ppx, vec2i(0), dims - 1), 0)) { return; }
-    put = prev;
+  if (push) {
+    // Out along the surface normal onto the plane through the hit, not back along the view ray:
+    // a ray push moves a resting particle toward the camera by its sink depth over tan(grazing
+    // angle) every frame, and it creeps off the front edge. dot(hit - pos, n) >= 0 and is at
+    // most the depth behind the surface, so a noisy normal cannot throw the particle far.
+    put = at + n * (max(dot(hit - at, n), 0.0) + 1e-3);
   }
   let v = p.vel.xyz;
   let vn = dot(v, n);

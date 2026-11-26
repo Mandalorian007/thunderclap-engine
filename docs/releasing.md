@@ -93,6 +93,12 @@ git push origin main v2.0.0-next.0
 
 `pnpm release` runs `pnpm test:e2e`, which on macOS includes the `webkit-ipad` project (Playwright WebKit on the iPad Pro 11 landscape profile; `playwright.config.ts` lists its specs in `WEBKIT_SPECS`). So every tag is cut with the subset green on WebKit, the engine's iPad target. Tests marked `test.fixme` for WebKit (CDP touch, which is Chromium-only, and the modal Tab trap, an engine bug in `src/ui/stack.ts`) are skipped there. CI runs the project only by hand (`e2e-webkit`, a non-blocking macOS job on `workflow_dispatch`).
 
+## The e2e job on GitHub (SwiftShader)
+
+The `e2e` job in `ci.yml` runs the Chromium matrix on GitHub's Linux runners, which have no GPU, so WebGPU comes from SwiftShader. As of 2026-11-26 it has not passed on any push. On SwiftShader the WebGPU device drops at random ("A valid external Instance reference no longer exists", then device lost), and the ~3,900 tests don't finish in 20 minutes on one worker. Reproduced locally in `mcr.microsoft.com/playwright:v1.64.1-noble`: even specs that pass on a Mac fail about 1 in 6 tests there. These are not engine bugs. The release gate is the full matrix that `pnpm release` runs on a Mac (Metal), plus `check` and `pack` in CI. Whether to make `e2e` manual-only or replace it with a smaller smoke set is still open (see docs/STATUS.md).
+
+To reproduce a Linux symptom locally (colima or Docker), copy the repo into the Playwright image, then run `npm i -g pnpm@<packageManager version> && pnpm install --frozen-lockfile && CI=true pnpm exec playwright test <spec> --project desktop-1280`.
+
 ## Bumping a host package
 
 Hosts version on their own `0.x` line, independent of the engine.
