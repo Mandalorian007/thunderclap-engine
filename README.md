@@ -81,6 +81,7 @@ Each line names where to start and links its guide or reference. [docs/OFFERING.
 - **Audio.** Buses, a synth, sound recipes, music stems, spatial voices and zones: `ctx.audio`, `createMusic` ([audio](src/audio/README.md)).
 - **Saves.** Versioned, schema-checked slots with migrations: `createSaveStore`, `s`, `createSlotManager` ([Testing your game](docs/guide/testing-your-game.md#test-the-save-schema), [save](src/save/README.md)).
 - **Analytics.** Typed, batched events to a sink you supply: `createAnalytics` ([analytics](src/analytics/README.md)).
+- **Game events.** Events that must arrive exactly once (rewards, progress), kept in an outbox across reloads and offline play and sent through a transport you supply: `createEvents` ([events](src/events/README.md)); `@thunderclap-engine/stormwatch` is the Stormwatch transport and sign-in ([README](packages/stormwatch/README.md)).
 - **Networking.** Sessions, live queries, prediction and interpolation over a transport you supply: `createNet` ([net](src/net/README.md)).
 - **i18n.** String tables, plurals through `Intl`, a runtime locale swap: `createI18n` ([i18n](src/i18n/README.md)).
 - **Test kit.** A fake host, a fixed clock and a fake GPU for a game's unit tests: `@thunderclap-engine/engine/testing` ([Testing your game](docs/guide/testing-your-game.md), [testing](src/testing/README.md)).
@@ -255,6 +256,7 @@ The module READMEs under `src/<module>/` are the full reference.
 | `@thunderclap-engine/engine/save` | `createSaveStore`, schemas (`s`, with typed arrays), migrations, `createSlotManager`, `createSettingsStore` with `bind`, `createJournal` ([README](src/save/README.md)) |
 | `@thunderclap-engine/engine/assets` | `parseGltf` and `loadGltf` (glTF 2.0 to meshes, transforms, textures and materials), `defineManifest` and `createBundle` (typed asset loading from the game's `read`), `packAtlas` ([README](src/assets/README.md)) |
 | `@thunderclap-engine/engine/analytics` | `createAnalytics`: typed, batched events to a game-supplied sink; no network code ([README](src/analytics/README.md)) |
+| `@thunderclap-engine/engine/events` | `createEvents`: durable game events with a player identity, an outbox in `Host.storage`, batching, retry and dead letters over a transport the game hands in; no network code ([README](src/events/README.md)) |
 | `@thunderclap-engine/engine/i18n` | `createI18n`: string tables per locale, ICU-style plurals and select through `Intl`, fallback chain, runtime locale swap with `subscribe`, `negotiateLocale` ([README](src/i18n/README.md)) |
 | `@thunderclap-engine/engine/host` | `Host` interface, `createWebHost()` (top-level page or iframe), `createXrHost(session, base)` (frames from an `XRSession`): links, clipboard, fullscreen, storage ([README](src/host/README.md)) |
 | `@thunderclap-engine/engine/voxel` | `createVoxelGrid`, `defineVoxelFormat`, `createVoxelWorld` (streamed sections on the retained core), `feedVoxelGrid`, `installSectionMesherWorker`, `raycastVoxels` ([README](src/voxel/README.md)) |

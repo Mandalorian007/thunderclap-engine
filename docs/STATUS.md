@@ -230,6 +230,7 @@ The PM keeps this current. Workstreams run on `ws/<name>` branches in their own 
 | 2.0-10 | Store lock waits out a spawning child's handle copy (the 2.0.0 publish CI flake) | ws/store-flakes | — | E-042 | ✅ b69280b, in 2.0.1 / server-v0.15.1 |
 | 2.0-11 | Last Rune WebKit reports: SnapshotRenderer same-task copy (2.0.2), FullscreenPass warm `live` (2.0.3), unconfigured canvas recovered in `endFrame` (2.0.4) | ws/snapshot-webkit, ws/warm-live, main | — | — | ✅ 2.0.2–2.0.4 (cut with `--skip-checks`; local e2e had 3 failures) |
 | 2.0-12 | Release gate green again: swept particle depth-collision (no tunnelling on slow frames), count after collide; leak-test and cape-jolt test fixes | main | — | — | ✅ 2.0.5 |
+| 2.0-13 | Stormwatch game events: `engine/events` (identity, outbox, batching, retry, dead letters; no network) and `@thunderclap-engine/stormwatch` 0.1.0 (transport, Discord sign-in, hub reads) | ws/stormwatch-events (`feat/stormwatch-events`) | Stormwatch `docs/game-events.md` | E-043 | 🔶 on branch, awaiting PM merge; stormwatch 0.1.0 needs a manual first publish |
 
 ## Gates
 
