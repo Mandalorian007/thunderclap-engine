@@ -33,6 +33,7 @@
     "./assets": "./src/assets/index.ts",
     "./audio": "./src/audio/index.ts",
     "./core": "./src/core/index.ts",
+    "./events": "./src/events/index.ts",
     "./fx": "./src/fx/index.ts",
     "./fx/weather": "./src/fx/weather-entry.ts",
     "./geom": "./src/geom/index.ts",
@@ -94,6 +95,10 @@
       "./core": {
         "types": "./dist/core/index.d.ts",
         "import": "./dist/core/index.js"
+      },
+      "./events": {
+        "types": "./dist/events/index.d.ts",
+        "import": "./dist/events/index.js"
       },
       "./fx": {
         "types": "./dist/fx/index.d.ts",
@@ -183,7 +188,7 @@
     "lint": "biome check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "pnpm typecheck && pnpm lint && pnpm check:rust && pnpm check:boundaries && pnpm check:docs && pnpm check:snippets && pnpm check:deprecated && pnpm check:api && pnpm check:wgsl && pnpm check:bundle && pnpm test && pnpm check:host-electron && pnpm check:host-capacitor && pnpm check:host-pwa && pnpm check:template-puzzle && pnpm check:template-first-person && pnpm check:template-third-person && pnpm check:template-platformer && pnpm check:template-arena-2d-server && pnpm check:create-game && pnpm check:release && pnpm check:bake",
+    "check": "pnpm typecheck && pnpm lint && pnpm check:rust && pnpm check:boundaries && pnpm check:docs && pnpm check:snippets && pnpm check:deprecated && pnpm check:api && pnpm check:wgsl && pnpm check:bundle && pnpm test && pnpm check:host-electron && pnpm check:host-capacitor && pnpm check:host-pwa && pnpm check:stormwatch && pnpm check:template-puzzle && pnpm check:template-first-person && pnpm check:template-third-person && pnpm check:template-platformer && pnpm check:template-arena-2d-server && pnpm check:create-game && pnpm check:release && pnpm check:bake",
     "check:rust": "node scripts/check-rust.mjs",
     "test:net-interop": "cargo test -p tc-net --test interop",
     "test:auth-interop": "cargo test -p tc-auth --test interop",
@@ -225,6 +230,7 @@
     "desktop:build": "pnpm --filter @thunderclap-engine/host-electron dist",
     "test:e2e:desktop": "pnpm --filter @thunderclap-engine/host-electron test:e2e",
     "check:host-pwa": "pnpm --filter @thunderclap-engine/host-pwa check",
+    "check:stormwatch": "pnpm --filter @thunderclap-engine/stormwatch check",
     "pwa:dev": "pnpm --filter @thunderclap-engine/host-pwa dev",
     "pwa:build": "pnpm --filter @thunderclap-engine/host-pwa build",
     "check:template-third-person": "pnpm --filter @thunderclap-engine/template-third-person check",
