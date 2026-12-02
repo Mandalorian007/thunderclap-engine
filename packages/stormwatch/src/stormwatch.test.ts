@@ -1,0 +1,344 @@
+import { createEvents, EventsTransportError } from '@thunderclap-engine/engine/events';
+import { MemoryStorage } from '@thunderclap-engine/engine/save';
+import { describe, expect, it } from 'vitest';
+import {
+  createStormwatch,
+  discordSignInUrl,
+  type FetchLike,
+  readSessionToken,
+  StormwatchError,
+  type StormwatchPage,
+  startDiscordSignIn,
+  stormwatchTransport,
+} from './index';
+
+const HUB = 'https://hub.example';
+const identity = { playerId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', playerKey: 'k'.repeat(43) };
+
+interface Call {
+  url: string;
+  init: RequestInit | undefined;
+}
+
+const hdr = (c: Call) => (c.init?.headers ?? {}) as Record<string, string>;
+
+function fakeFetch(answer: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+  const calls: Call[] = [];
+  const fetch: FetchLike = async (url, init) => {
+    calls.push({ url, init });
+    return answer(url, init);
+  };
+  return { fetch, calls };
+}
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
+
+function token(claims: Record<string, unknown>): string {
+  const b = btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${b}.c2ln`;
+}
+
+function fakePage(href: string) {
+  const replaced: string[] = [];
+  const assigned: string[] = [];
+  const page: StormwatchPage = {
+    location: {
+      get href() {
+        return href;
+      },
+      get hash() {
+        const i = href.indexOf('#');
+        return i < 0 ? '' : href.slice(i);
+      },
+      assign: (url: string | URL) => {
+        assigned.push(String(url));
+      },
+    },
+    history: {
+      state: null,
+      replaceState: (_s: unknown, _t: string, url?: string | URL | null) => {
+        href = String(url);
+        replaced.push(href);
+      },
+    },
+  };
+  return { page, replaced, assigned, href: () => href };
+}
+
+const batch = [
+  {
+    event_id: 'e1',
+    game_id: 'g',
+    player_id: identity.playerId,
+    type: 'g.x',
+    occurred_at: 1,
+    seq: 1,
+    schema_version: 1,
+    payload: {},
+  },
+];
+
+describe('stormwatchTransport', () => {
+  it('posts { events } to /v1/events and returns results and grants', async () => {
+    const grant = { grant_id: 'gr', title: 'Hi' };
+    const { fetch, calls } = fakeFetch(() =>
+      json(200, { results: [{ event_id: 'e1', status: 'accepted' }], grants: [grant] }),
+    );
+    const send = stormwatchTransport({ hubUrl: `${HUB}/`, fetch });
+    const reply = await send(batch);
+    expect(calls[0]!.url).toBe(`${HUB}/v1/events`);
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ events: batch });
+    expect(reply.results).toEqual([{ event_id: 'e1', status: 'accepted' }]);
+    expect(reply.grants).toEqual([grant]);
+  });
+
+  it('maps 429 and 5xx to retryable errors with Retry-After', async () => {
+    for (const status of [429, 500, 503]) {
+      const { fetch } = fakeFetch(() =>
+        json(status, { error: 'rate_limited', message: 'slow down' }, { 'retry-after': '7' }),
+      );
+      const err = await stormwatchTransport({ hubUrl: HUB, fetch })(batch).catch((e) => e);
+      expect(err).toBeInstanceOf(EventsTransportError);
+      expect(err.retryable).toBe(true);
+      expect(err.status).toBe(status);
+      expect(err.retryAfterMs).toBe(7000);
+    }
+  });
+
+  it('maps other 4xx to a non-retryable error carrying the hub code', async () => {
+    const { fetch } = fakeFetch(() => json(400, { error: 'bad_batch', message: 'nope' }));
+    const err = await stormwatchTransport({ hubUrl: HUB, fetch })(batch).catch((e) => e);
+    expect(err.retryable).toBe(false);
+    expect(err.code).toBe('bad_batch');
+    const { fetch: f2 } = fakeFetch(() => new Response('gone', { status: 404 }));
+    const e2 = await stormwatchTransport({ hubUrl: HUB, fetch: f2 })(batch).catch((e) => e);
+    expect(e2.code).toBe('http_404');
+  });
+
+  it('lets a network failure throw as-is, and calls a malformed 2xx retryable', async () => {
+    const { fetch } = fakeFetch(() => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(stormwatchTransport({ hubUrl: HUB, fetch })(batch)).rejects.toThrow(TypeError);
+    const { fetch: f2 } = fakeFetch(() => json(200, { nope: true }));
+    const err = await stormwatchTransport({ hubUrl: HUB, fetch: f2 })(batch).catch((e) => e);
+    expect(err.retryable).toBe(true);
+  });
+
+  it('drives createEvents end to end: accepted events leave the outbox, grants arrive', async () => {
+    const { fetch } = fakeFetch((_u, init) => {
+      const { events } = JSON.parse(String(init?.body));
+      return json(200, {
+        results: events.map((e: { event_id: string }) => ({
+          event_id: e.event_id,
+          status: 'accepted',
+        })),
+        grants: [{ grant_id: 'g1', title: 'First run' }],
+      });
+    });
+    const got: unknown[] = [];
+    const events = createEvents<{ 'g.run': { n: number } }>({
+      gameId: 'g',
+      transport: stormwatchTransport({ hubUrl: HUB, fetch }),
+      storage: new MemoryStorage(),
+      win: null,
+      start: false,
+      onGrants: (grants) => got.push(...grants),
+    });
+    events.emit('g.run', { n: 1 });
+    await events.flush();
+    expect(events.pending).toBe(0);
+    expect(got).toEqual([{ grant_id: 'g1', title: 'First run' }]);
+    events.dispose();
+  });
+});
+
+describe('sign-in', () => {
+  it('builds the start URL with game, player, key and return_to', () => {
+    const url = new URL(
+      discordSignInUrl({ hubUrl: HUB, gameId: 'g', identity, returnTo: 'https://game.example/' }),
+    );
+    expect(url.origin + url.pathname).toBe(`${HUB}/v1/link/discord/start`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      game_id: 'g',
+      player_id: identity.playerId,
+      player_key: identity.playerKey,
+      return_to: 'https://game.example/',
+    });
+    const { page, assigned } = fakePage('https://game.example/');
+    startDiscordSignIn(
+      { hubUrl: HUB, gameId: 'g', identity, returnTo: 'https://x.example/' },
+      page,
+    );
+    expect(assigned[0]).toContain('return_to=https%3A%2F%2Fx.example%2F');
+  });
+
+  it('defaults return_to to this page without its hash', () => {
+    const { page, assigned } = fakePage('https://game.example/play?x=1#menu');
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, page });
+    sw.startDiscordSignIn();
+    expect(new URL(assigned[0]!).searchParams.get('return_to')).toBe(
+      'https://game.example/play?x=1',
+    );
+  });
+
+  it('completeSignIn stores #sw_session and strips it from the URL', () => {
+    const t = token({ acc: 'a1', pid: identity.playerId, gid: 'g', exp: 2_000_000_000 });
+    const { page, href } = fakePage(`https://game.example/#sw_session=${t}&keep=1`);
+    const storage = new MemoryStorage();
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage,
+      page,
+      clock: () => 1_000,
+    });
+    const r = sw.completeSignIn();
+    expect(r.status).toBe('signed-in');
+    expect(href()).toBe('https://game.example/#keep=1');
+    expect(sw.getSession()).toMatchObject({
+      token: t,
+      accountId: 'a1',
+      gameId: 'g',
+      expiresAt: 2_000_000_000_000,
+    });
+    // Survives a reload (a new client on the same storage).
+    const again = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage, page });
+    expect(again.getSession()?.token).toBe(t);
+    expect(again.completeSignIn().status).toBe('none');
+    sw.signOut();
+    expect(again.getSession()).toBeNull();
+  });
+
+  it('completeSignIn reports #sw_error and a malformed token', () => {
+    const a = fakePage('https://game.example/#sw_error=denied');
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage: null,
+      page: a.page,
+    });
+    expect(sw.completeSignIn()).toEqual({ status: 'error', error: 'denied' });
+    expect(a.href()).toBe('https://game.example/');
+    const b = fakePage('https://game.example/#sw_session=garbage');
+    const sw2 = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage: null,
+      page: b.page,
+    });
+    expect(sw2.completeSignIn()).toEqual({ status: 'error', error: 'bad_session' });
+    expect(sw2.getSession()).toBeNull();
+  });
+
+  it('treats an expired session as signed out', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('thunderclap:stormwatch:session', token({ acc: 'a', exp: 10 }));
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage,
+      clock: () => 11_000,
+    });
+    expect(sw.getSession()).toBeNull();
+    expect(readSessionToken('no-dot')).toBeNull();
+  });
+});
+
+describe('hub reads', () => {
+  const signedIn = (fetch: FetchLike) => {
+    const storage = new MemoryStorage();
+    const t = token({ acc: 'a1', exp: 2_000_000_000 });
+    storage.setItem('thunderclap:stormwatch:session', t);
+    return { sw: createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage, fetch }), t };
+  };
+
+  it('me() sends the Bearer token; a 401 signs out', async () => {
+    const me = { account: { id: 'a1', name: 'N', avatar: null }, member: true, wardrobe: [] };
+    const { fetch, calls } = fakeFetch(() => json(200, me));
+    const { sw, t } = signedIn(fetch);
+    expect(await sw.me()).toEqual(me);
+    expect(calls[0]!.url).toBe(`${HUB}/v1/me`);
+    expect(hdr(calls[0]!).authorization).toBe(`Bearer ${t}`);
+
+    const { fetch: f401 } = fakeFetch(() => json(401, { error: 'bad_session' }));
+    const s2 = signedIn(f401).sw;
+    expect(await s2.me()).toBeNull();
+    expect(s2.getSession()).toBeNull();
+  });
+
+  it('me() is null without a fetch when signed out', async () => {
+    const { fetch, calls } = fakeFetch(() => json(200, {}));
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    expect(await sw.me()).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('unlink() posts with the token, then forgets the session', async () => {
+    const { fetch, calls } = fakeFetch(() => json(200, { ok: true }));
+    const { sw, t } = signedIn(fetch);
+    await sw.unlink();
+    expect(calls[0]!.url).toBe(`${HUB}/v1/unlink`);
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(hdr(calls[0]!).authorization).toBe(`Bearer ${t}`);
+    expect(sw.getSession()).toBeNull();
+  });
+
+  it('pending() sends X-Player-Key and returns grants', async () => {
+    const { fetch, calls } = fakeFetch(() => json(200, { grants: [{ grant_id: 'p' }] }));
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    expect(await sw.pending()).toEqual([{ grant_id: 'p' }]);
+    expect(calls[0]!.url).toBe(`${HUB}/v1/players/${identity.playerId}/pending`);
+    expect(hdr(calls[0]!)['x-player-key']).toBe(identity.playerKey);
+  });
+
+  it('pending() throws StormwatchError with the hub code on refusal and on no answer', async () => {
+    const { fetch } = fakeFetch(() => json(403, { error: 'bad_player_key', message: 'no' }));
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    const err = await sw.pending().catch((e) => e);
+    expect(err).toBeInstanceOf(StormwatchError);
+    expect(err).toMatchObject({ status: 403, code: 'bad_player_key', message: 'no' });
+    const { fetch: down } = fakeFetch(() => Promise.reject(new TypeError('offline')));
+    const s2 = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch: down });
+    expect(await s2.pending().catch((e) => e)).toMatchObject({ status: 0, code: 'unreachable' });
+  });
+
+  it('linkWithCode() posts the code with identity and stores the session', async () => {
+    const t = token({ acc: 'a9', exp: 2_000_000_000 });
+    const account = { id: 'a9', name: 'N', avatar: null };
+    const { fetch, calls } = fakeFetch(() => json(200, { session: t, account }));
+    const storage = new MemoryStorage();
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage, fetch });
+    const r = await sw.linkWithCode('abc', 'https://game.example/cb');
+    expect(r.account).toEqual(account);
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      game_id: 'g',
+      player_id: identity.playerId,
+      player_key: identity.playerKey,
+      code: 'abc',
+      redirect_uri: 'https://game.example/cb',
+    });
+    expect(sw.getSession()?.accountId).toBe('a9');
+  });
+
+  it('shares the events identity from storage when none is passed', () => {
+    const storage = new MemoryStorage();
+    const events = createEvents<{ 'g.x': undefined }>({
+      gameId: 'g',
+      transport: async () => ({ results: [] }),
+      storage,
+      win: null,
+      start: false,
+    });
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', storage });
+    expect(sw.identity).toEqual(events.identity);
+    events.dispose();
+  });
+});

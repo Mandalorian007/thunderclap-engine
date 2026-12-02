@@ -7,9 +7,9 @@
 // Every fenced `ts` block in docs/guide/**/*.md and the root README.md is typechecked against the
 // engine's public entry points (package.json "exports", mapped onto src/ through tsconfig paths)
 // and the workspace host packages' (packages/*/package.json "exports").
-// In a module README (src/<module>/README.md) only a block whose previous non-blank line is
-// `<!-- snippet:check -->` is checked. A block opts out with the info string `ts no-check`; the
-// prose next to it says why (it is a fragment).
+// In a module README (src/<module>/README.md) or a package README (packages/<pkg>/README.md)
+// only a block whose previous non-blank line is `<!-- snippet:check -->` is checked. A block opts
+// out with the info string `ts no-check`; the prose next to it says why (it is a fragment).
 //
 // Each block is its own module: it imports what it uses and may use top-level await. The blocks
 // are written to node_modules/.cache/check-snippets/ and checked in one `tsc` run with the repo's
@@ -81,6 +81,14 @@ export function defaultFiles() {
   for (const m of readdirSync(join(root, 'src')).sort()) {
     const readme = join(root, 'src', m, 'README.md');
     if (existsSync(readme)) files.push([readme, false]);
+  }
+  // Workspace package READMEs follow the module rule: only `<!-- snippet:check -->` blocks.
+  const pkgs = join(root, 'packages');
+  if (existsSync(pkgs)) {
+    for (const d of readdirSync(pkgs).sort()) {
+      const readme = join(pkgs, d, 'README.md');
+      if (existsSync(readme)) files.push([readme, false]);
+    }
   }
   return files;
 }
