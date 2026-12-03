@@ -63,13 +63,47 @@ const DEAD_REGISTRY = 'http://127.0.0.1:9';
 // A host's engine peer: 1.x, and the 2.0 prereleases (semver ranges skip a prerelease unless the
 // range names one; docs/releasing.md, "Prereleases").
 const ENGINE_PEER = '^1.0.0 || >=2.0.0-next.0 <3';
+// Each package's expected engine peer and the lowest engine version it admits (`floor`). The
+// stormwatch client imports `@thunderclap-engine/engine/events`, which first ships in 2.1.0.
 const packages = [
   { dir: '.', name: '@thunderclap-engine/engine' },
-  { dir: 'packages/host-capacitor', name: '@thunderclap-engine/host-capacitor' },
-  { dir: 'packages/host-electron', name: '@thunderclap-engine/host-electron' },
-  { dir: 'packages/host-pwa', name: '@thunderclap-engine/host-pwa' },
-  { dir: 'packages/stormwatch', name: '@thunderclap-engine/stormwatch' },
+  {
+    dir: 'packages/host-capacitor',
+    name: '@thunderclap-engine/host-capacitor',
+    peer: ENGINE_PEER,
+    floor: '1.0.0',
+  },
+  {
+    dir: 'packages/host-electron',
+    name: '@thunderclap-engine/host-electron',
+    peer: ENGINE_PEER,
+    floor: '1.0.0',
+  },
+  {
+    dir: 'packages/host-pwa',
+    name: '@thunderclap-engine/host-pwa',
+    peer: ENGINE_PEER,
+    floor: '1.0.0',
+  },
+  {
+    dir: 'packages/stormwatch',
+    name: '@thunderclap-engine/stormwatch',
+    peer: '>=2.1.0 <3',
+    floor: '2.1.0',
+  },
 ];
+
+/** Compares two `x.y.z[-pre]` versions; a prerelease sorts before its release. */
+function compareVersions(a, b) {
+  const parse = (v) => {
+    const [core, pre] = v.split('-');
+    return [...core.split('.').map(Number), pre === undefined ? 1 : 0];
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 4; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return 0;
+}
 
 const NODE_CHECK = `import { pwaPlugin } from '@thunderclap-engine/host-pwa/vite'; console.log(typeof pwaPlugin);`;
 
@@ -193,7 +227,24 @@ try {
     step(`CHANGELOG.md has a ${version} section`);
   }
 
-  // 4. A fresh consumer.
+  // 4. A fresh consumer. Between a peer raise and the release that meets it (a package's `floor`
+  // is above the engine's own version, as on `main` before `pnpm release`), npm would refuse the
+  // local tarballs as a peer conflict, so that install alone skips npm's peer resolution. The
+  // published set (--from-npm) is always resolved strictly.
+  const { version: engineVersion } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const ahead = packages.filter(
+    (p) => p.floor !== undefined && compareVersions(p.floor, engineVersion) > 0,
+  );
+  if (fromNpm && ahead.length) {
+    throw new Error(
+      `${ahead.map((p) => `${p.name} needs engine >=${p.floor}`).join(', ')}, but the engine is ${engineVersion}`,
+    );
+  }
+  if (ahead.length) {
+    step(
+      `engine ${engineVersion} is below ${ahead.map((p) => `${p.name}'s ${p.floor}`).join(', ')} (unreleased): installing with --legacy-peer-deps`,
+    );
+  }
   step(
     `installing ${fromNpm ? packages.map((p) => p.spec).join(' ') : 'the tarballs'} into ${app}`,
   );
@@ -219,6 +270,7 @@ try {
       '--no-fund',
       '--ignore-scripts',
       ...(fromNpm ? ['--prefer-online'] : []),
+      ...(ahead.length ? ['--legacy-peer-deps'] : []),
       ...packages.map((p) => p.spec),
       // In the same install: a second `npm install` would prune the tooling links below.
       WEBXR_TARBALL,
@@ -388,10 +440,10 @@ function inspect(p) {
     if (!list.includes(t.replace(/^\.\//, ''))) fail(`exports target ${t} is not in the tarball`);
   }
   if (
-    p.name !== '@thunderclap-engine/engine' &&
-    manifest.peerDependencies?.['@thunderclap-engine/engine'] !== ENGINE_PEER
+    p.peer !== undefined &&
+    manifest.peerDependencies?.['@thunderclap-engine/engine'] !== p.peer
   ) {
-    fail(`@thunderclap-engine/engine must be a ${ENGINE_PEER} peer`);
+    fail(`@thunderclap-engine/engine must be a ${p.peer} peer`);
   }
   const kb = (readFileSync(p.spec).length / 1024).toFixed(1);
   step(`${p.name}@${manifest.version}: ${list.length} files, ${kb} kB packed`);

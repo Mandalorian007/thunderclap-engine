@@ -141,5 +141,5 @@ To reproduce a Linux symptom locally (colima or Docker), copy the repo into the 
 Hosts version on their own `0.x` line, independent of the engine.
 
 1. In the same branch as the host change, set `version` in `packages/host-<name>/package.json` (for example `0.1.0` to `0.2.0`), and describe the change in the root `CHANGELOG.md` under `## Unreleased`.
-2. If the host needs a newer engine, raise its `peerDependencies["@thunderclap-engine/engine"]` range too.
+2. If the host needs a newer engine, raise its `peerDependencies["@thunderclap-engine/engine"]` range too, and the matching `peer` and `floor` in `scripts/pack-smoke.mjs`'s package list, which `check:pack` holds each manifest to. Until the release that meets the new floor, `check:pack` installs the local tarballs with `--legacy-peer-deps` and says so; `--from-npm` fails instead. `@thunderclap-engine/stormwatch` 0.1.0 is the first such package: `>=2.1.0 <3`, because it imports `./events`.
 3. Cut a normal release (`pnpm release <next engine version> --tag`) and push the tag. The workflow publishes the host at its new version and skips every package whose version did not change. The tag always follows the engine's version, so a host-only change still needs an engine patch release.

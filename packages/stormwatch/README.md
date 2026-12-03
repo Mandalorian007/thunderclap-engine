@@ -12,6 +12,9 @@ URL is always the game's (no URL is built in). No runtime dependencies.
 pnpm add @thunderclap-engine/stormwatch @thunderclap-engine/engine
 ```
 
+It needs `@thunderclap-engine/engine` 2.1.0 or later (its peer range is `>=2.1.0 <3`): the
+`events` entry it delivers first shipped in 2.1.0.
+
 ## Quick use
 
 <!-- snippet:check -->

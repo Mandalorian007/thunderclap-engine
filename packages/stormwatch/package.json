@@ -45,7 +45,7 @@
     "main": "./dist/index.js"
   },
   "peerDependencies": {
-    "@thunderclap-engine/engine": "^1.0.0 || >=2.0.0-next.0 <3"
+    "@thunderclap-engine/engine": ">=2.1.0 <3"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
