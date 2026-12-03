@@ -22,7 +22,7 @@ Do the steps in this order. Publish stormwatch from `main` **after** `chore/rele
 
 ## 0. Merge the prep branch (PM)
 
-`chore/release-2.1.0` merged to `main` and pushed, with CI green on that push.
+`feat/stormwatch-form-post` (stormwatch's web `startDiscordSignIn` as a form POST, for the hub's L-4 fix) merges to `main` first. Then `chore/release-2.1.0` is rebased onto that `main`, its CHANGELOG entry is folded into the 2.1.0 section, and the gate (`pnpm check`, `pnpm build`, `pnpm check:pack`) is re-run. The branch is merged and pushed, with CI green on that push. Every step below runs from that latest `main`. Never pack stormwatch or tag from an older checkout, because the stormwatch tarball must contain the form-POST sign-in.
 
 ## 1. Pack stormwatch from a clean `main`
 
