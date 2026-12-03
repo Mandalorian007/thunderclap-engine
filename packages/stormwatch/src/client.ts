@@ -32,6 +32,7 @@ import {
   readJson,
   retryAfterMs,
   StormwatchError,
+  secureUrl,
 } from './http';
 import { stormwatchTransport } from './transport';
 import type { Grant, StormwatchAccount, StormwatchMe, StormwatchSession } from './types';
@@ -47,7 +48,10 @@ export interface StormwatchPage {
 }
 
 export interface StormwatchOptions {
-  /** The hub's base URL (`https://hub.example`, or a proxy path inside a Discord Activity). */
+  /**
+   * The hub's base URL: `https://hub.example`, or a relative proxy path inside a Discord
+   * Activity. Any other absolute URL throws (`http://` only with `allowLoopbackHttp`).
+   */
   hubUrl: string;
   /** The game's id in the hub's manifests (`game_id`). */
   gameId: string;
@@ -57,11 +61,13 @@ export interface StormwatchOptions {
   storage?: StorageLike | null;
   /**
    * The game's host. Its `storage` keeps the session; the browser sign-in opens the system
-   * browser with its `openExternal`, checks again on its `lifecycle` coming back `active`, and
+   * browser with its `openExternal`, checks again on its `lifecycle` coming back `active`,
+   * and on success calls its `closeExternal` when it has one (Capacitor's in-app sheet), and
    * `signInMethod` reads its `kind`. Default `defaultHost()`; a host without `openExternal`
    * falls back to the default host's.
    */
-  host?: Pick<Host, 'storage'> & Partial<Pick<Host, 'kind' | 'openExternal' | 'lifecycle'>>;
+  host?: Pick<Host, 'storage'> &
+    Partial<Pick<Host, 'kind' | 'openExternal' | 'closeExternal' | 'lifecycle'>>;
   /** Storage key prefix, as the events client's. Default `thunderclap`. */
   namespace?: string;
   /** Default: the page's `fetch`. */
@@ -72,6 +78,12 @@ export interface StormwatchOptions {
   clock?: () => number;
   /** How often a browser sign-in asks the hub, ms. Default 2000. */
   pollMs?: number;
+  /**
+   * Tests and local development only: accept `http://` to this machine (`127.0.0.1`,
+   * `localhost`, `[::1]`) where the client otherwise requires `https://`: the hub URL and the
+   * browser sign-in's `url`. Never set it in a build players get. Default false.
+   */
+  allowLoopbackHttp?: boolean;
 }
 
 /** What `completeSignIn` found in the URL. */
@@ -142,6 +154,8 @@ export interface DiscordSignInOptions {
   identity: PlayerIdentity;
   /** Where the hub sends the player back; its origin must be in the game's manifest. */
   returnTo: string;
+  /** As `StormwatchOptions.allowLoopbackHttp`: tests and local development only. */
+  allowLoopbackHttp?: boolean;
 }
 
 /** `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`. Carries the player key. */
@@ -152,7 +166,7 @@ export function discordSignInUrl(opts: DiscordSignInOptions): string {
     player_key: opts.identity.playerKey,
     return_to: opts.returnTo,
   });
-  return `${hubBase(opts.hubUrl)}/v1/link/discord/start?${q}`;
+  return `${hubBase(opts.hubUrl, opts.allowLoopbackHttp)}/v1/link/discord/start?${q}`;
 }
 
 /** Navigates the page to `discordSignInUrl(opts)`. Pass `page` outside a browser. */
@@ -198,7 +212,8 @@ export function readSessionToken(token: string): StormwatchSession | null {
 }
 
 export function createStormwatch(opts: StormwatchOptions): Stormwatch {
-  const hub = hubBase(opts.hubUrl);
+  const loopback = opts.allowLoopbackHttp === true;
+  const hub = hubBase(opts.hubUrl, loopback);
   const gameId = opts.gameId;
   const ns = opts.namespace ?? 'thunderclap';
   const clock = opts.clock ?? Date.now;
@@ -306,6 +321,7 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       gameId,
       identity,
       returnTo: returnTo ?? page().location.href.replace(/#.*$/, ''),
+      allowLoopbackHttp: loopback,
     });
 
   const claim = async (secret: string): Promise<ClaimAnswer> => {
@@ -338,6 +354,8 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       claim,
       openExternal: (url, o) => (host().openExternal ?? defaultHost().openExternal)(url, o),
       onSession: (s) => writeToken(s.token),
+      // Only the host the game passed (or the default) can close what it opened.
+      closeExternal: () => host().closeExternal?.(),
       onDone: () => {
         // Only forget the stored sign-in if it is still this one (a newer begin replaces it).
         const now = readPending(readStored(pendingKey, memoryPending), 0);
@@ -375,7 +393,12 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     hubUrl: hub,
     gameId,
     identity,
-    transport: stormwatchTransport({ hubUrl: hub, fetch: doFetch, playerKey: identity.playerKey }),
+    transport: stormwatchTransport({
+      hubUrl: hub,
+      fetch: doFetch,
+      playerKey: identity.playerKey,
+      allowLoopbackHttp: loopback,
+    }),
     signInUrl,
     startDiscordSignIn: (returnTo) => page().location.assign(signInUrl(returnTo)),
     completeSignIn: (): SignInResult => {
@@ -475,7 +498,7 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       const b = body as { url?: unknown; claim?: unknown; expires_at?: unknown } | undefined;
       if (
         typeof b?.url !== 'string' ||
-        !/^https:\/\//i.test(b.url) ||
+        !secureUrl(b.url, loopback) ||
         typeof b.claim !== 'string' ||
         typeof b.expires_at !== 'number'
       ) {

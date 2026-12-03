@@ -102,5 +102,15 @@ describe('createXrHost', () => {
     expect(host.storage).toBe(base.storage);
     expect(host.window).toBeUndefined();
     expect(log).toEqual(['open https://example.com', 'copy hi']);
+    expect(host.closeExternal).toBeUndefined();
+  });
+
+  it("passes on the base host's closeExternal when it has one", async () => {
+    xr = installFakeXr();
+    const session = (await xr.system.requestSession('immersive-vr')) as FakeXrSession;
+    const log: string[] = [];
+    const base: Host = { ...stubHost(log), closeExternal: () => log.push('close') };
+    createXrHost(session, base).closeExternal?.();
+    expect(log).toEqual(['close']);
   });
 });

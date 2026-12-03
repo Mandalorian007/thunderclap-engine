@@ -24,9 +24,38 @@ export class StormwatchError extends Error {
   }
 }
 
-/** The hub URL without a trailing slash. A relative URL (a proxy path) is kept as given. */
-export function hubBase(hubUrl: string): string {
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Whether `url` is an absolute `https:` URL, or, only when `allowLoopbackHttp` is set (tests and
+ * local development), `http:` to this machine (`127.0.0.1`, `localhost`, `[::1]`).
+ */
+export function secureUrl(url: string, allowLoopbackHttp = false): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol === 'https:') return !!u.hostname;
+  return allowLoopbackHttp && u.protocol === 'http:' && LOOPBACK.has(u.hostname);
+}
+
+/**
+ * The hub URL without a trailing slash. An absolute URL must be `https:` (the player key and the
+ * session travel to it); `http:` to this machine passes only with `allowLoopbackHttp`. A
+ * relative path (a proxy such as `/.proxy/stormwatch`) is kept as given; a scheme-relative
+ * `//host` is refused.
+ */
+export function hubBase(hubUrl: string, allowLoopbackHttp = false): string {
   if (!hubUrl) throw new Error('stormwatch: hubUrl is required');
+  const absolute = /^[a-z][a-z0-9+.-]*:/i.test(hubUrl);
+  if (absolute ? !secureUrl(hubUrl, allowLoopbackHttp) : hubUrl.startsWith('//')) {
+    throw new Error(
+      `stormwatch: hubUrl must be https:// or a relative proxy path, not ${JSON.stringify(hubUrl)}` +
+        (allowLoopbackHttp ? '' : ' (http to 127.0.0.1 needs allowLoopbackHttp, tests only)'),
+    );
+  }
   return hubUrl.replace(/\/+$/, '');
 }
 

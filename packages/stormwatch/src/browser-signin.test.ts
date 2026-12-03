@@ -121,6 +121,70 @@ describe('browser sign-in', () => {
     expect(hub.claimCount()).toBe(3);
   });
 
+  it('closes the browser through the host after a successful claim, not after a refusal', async () => {
+    const closed: string[] = [];
+    const run = async (answers: Array<() => Response>) => {
+      const hub = fakeHub(answers);
+      const sw = createStormwatch({
+        hubUrl: HUB,
+        gameId: 'g',
+        identity,
+        storage: null,
+        fetch: hub.fetch,
+        host: { ...makeHost([], 'capacitor'), closeExternal: () => closed.push('close') } as never,
+      });
+      const s = await sw.beginBrowserSignIn();
+      s.open('pointer');
+      await vi.advanceTimersByTimeAsync(2000 * 2);
+      return s.wait();
+    };
+    expect(await run([pending, linked])).toMatchObject({ status: 'signed-in' });
+    expect(closed).toEqual(['close']);
+    expect(await run([() => json(400, { error: 'access_denied' })])).toMatchObject({
+      status: 'error',
+    });
+    expect(closed).toEqual(['close']);
+  });
+
+  it('a host without closeExternal, or one that throws, still signs in', async () => {
+    const hub = fakeHub([linked]);
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage: null,
+      fetch: hub.fetch,
+      host: {
+        ...makeHost([]),
+        closeExternal: () => {
+          throw new Error('no sheet');
+        },
+      } as never,
+    });
+    const s = await sw.beginBrowserSignIn();
+    s.open('pointer');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await s.wait()).toMatchObject({ status: 'signed-in' });
+  });
+
+  it('refuses a begin url that is not https unless allowLoopbackHttp', async () => {
+    const httpGo = 'http://127.0.0.1:9/v1/link/discord/go?state=s';
+    const fetch: FetchLike = async () =>
+      json(200, { url: httpGo, claim: CLAIM, expires_at: Date.now() + 600_000 });
+    const make = (allowLoopbackHttp?: boolean) =>
+      createStormwatch({
+        hubUrl: HUB,
+        gameId: 'g',
+        identity,
+        storage: null,
+        fetch,
+        host: makeHost([]) as never,
+        ...(allowLoopbackHttp ? { allowLoopbackHttp } : {}),
+      });
+    await expect(make().beginBrowserSignIn()).rejects.toMatchObject({ code: 'bad_reply' });
+    expect((await make(true).beginBrowserSignIn()).url).toBe(httpGo);
+  });
+
   it('reports the hub refusal (access_denied) and stops', async () => {
     const hub = fakeHub([pending, () => json(400, { error: 'access_denied', message: 'x' })]);
     const sw = createStormwatch({

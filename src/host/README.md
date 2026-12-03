@@ -42,7 +42,7 @@ iOS or Android store app. Nothing else in the engine touches `window.open`, `nav
 
 | Name | What it is |
 | --- | --- |
-| `Host` | The interface: `FrameSource` plus `kind`, `embed`, `openExternal`, `copyText`, `clipboardWriteAllowed`, `fullscreen`, `storage` and the optional `window`, `lifecycle`, `haptics` and `safeArea` |
+| `Host` | The interface: `FrameSource` plus `kind`, `embed`, `openExternal`, `copyText`, `clipboardWriteAllowed`, `fullscreen`, `storage` and the optional `closeExternal`, `window`, `lifecycle`, `haptics` and `safeArea` |
 | `HostKind` | `'web' \| 'electron' \| 'xr' \| 'capacitor'` |
 | `FrameSource` | `requestFrame(cb: (timeMs) => void): number` and `cancelFrame(handle)`; what `GameLoop` schedules through |
 | `HostFullscreen` | `available()`, `active` (getter), `toggle({ lockLandscape? }): Promise<boolean>`, `watch(fn): () => void` |

@@ -33,6 +33,11 @@ export interface AppPlugin {
 /** `@capacitor/browser`: an in-app browser sheet for external links. */
 export interface BrowserPlugin {
   open(options: { url: string }): Promise<void>;
+  /**
+   * Closes the sheet `open` showed. The plugin closes it on iOS and the web; on Android (a
+   * Custom Tab) it does nothing. Optional so an older or hand-made plugin still fits.
+   */
+  close?(): Promise<void>;
 }
 
 /** `@capacitor/clipboard`. */

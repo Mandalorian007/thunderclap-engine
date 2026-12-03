@@ -39,6 +39,9 @@ function fakePlugins(opts: { stored?: Record<string, string>; promisedHandles?: 
       open: async ({ url }) => {
         calls.push(`browser ${url}`);
       },
+      close: async () => {
+        calls.push('browser close');
+      },
     },
     Clipboard: {
       write: async ({ string }) => {
@@ -107,6 +110,34 @@ describe('createCapacitorHost', () => {
     expect(host.embed).toBe('top');
     expect(host.safeArea?.insets()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
     expect(host.window).toBeUndefined();
+  });
+
+  it('closeExternal closes the sheet it opened, once; absent without Browser.close', async () => {
+    const f = fakePlugins();
+    const host = createCapacitorHost({ plugins: f.plugins, win: window });
+    host.closeExternal?.(); // nothing open yet: no call
+    host.openExternal('https://example.com/x', { activation: 'pointer' });
+    host.closeExternal?.();
+    host.closeExternal?.(); // already closed
+    await tick();
+    expect(f.calls).toEqual(['browser https://example.com/x', 'browser close']);
+
+    // A rejected close (the player closed it first) is swallowed.
+    const g = fakePlugins();
+    g.plugins.Browser.close = () => Promise.reject(new Error('no browser open'));
+    const h = createCapacitorHost({ plugins: g.plugins, win: window });
+    h.openExternal('https://example.com/y', { activation: 'pointer' });
+    h.closeExternal?.();
+    await tick();
+
+    // A plugin without close (older, or hand-made) and no plugin at all: no closeExternal.
+    const old = fakePlugins();
+    const { open } = old.plugins.Browser;
+    expect(
+      createCapacitorHost({ plugins: { ...old.plugins, Browser: { open } }, win: window })
+        .closeExternal,
+    ).toBeUndefined();
+    expect(createCapacitorHost({ plugins: {}, win: window }).closeExternal).toBeUndefined();
   });
 
   it('opens links in the in-app browser, copies through the clipboard plugin', async () => {

@@ -17,6 +17,7 @@ engine's exports map (`pnpm check:boundaries` enforces both).
 | `src/main/policy.ts`, `switches.ts` | The main process's rules as pure, unit-tested functions |
 | `harness/` | A noun-free page: boots WebGPU, clears each frame, publishes `window.__desktop`. It is the default renderer |
 | `e2e/shell.spec.ts` | The Playwright Electron-driver smoke on the built shell |
+| `e2e/hub.spec.ts`, `e2e/hub-probe/`, `e2e/stub-hub.ts` | The shell against a local HTTPS Stormwatch stub hub: the `Origin` it sends, the `connect` allowlist, the browser sign-in |
 | `bin/thunderclap-desktop.mjs` | The published `thunderclap-desktop` command: a game's `dev` loop and `package` step (see *Desktop dev and packaging for a game*) |
 | `bin/desktop-config.mjs` | The packaging rules (`builderConfig`) and the game's `thunderclap.desktop` field (`readDesktopConfig`), shared by the bin and this repo's build |
 | `bin/pre-package.mjs` | `runPrePackage`, which runs the game's `prePackage` command for `thunderclap-desktop package` |
@@ -160,6 +161,7 @@ The versioning stays `engine/save`'s, unchanged. Moving existing saves would be 
 
 - **No network at runtime, unless the game declares it.** The session cancels every request that is not the page's own origin (`app://bundle`, or the local dev server and its HMR socket in `desktop:dev`), `data:`, `blob:` or `devtools:`. Every `app://` response also carries a CSP with `connect-src 'self'`, `script-src 'self'` and no inline script. Spellcheck is off, so no dictionaries are downloaded.
 - **`connect`: the game's own servers (E-044).** `thunderclap.desktop.connect` lists exact `https://host[:port]` origins (no path, wildcard, `http` or `wss`) the page may `fetch`, for example a game-events hub. `thunderclap-desktop` validates the list, writes it into the packaged app's package.json (`thunderclap.connect`) and passes it to `desktop:dev` as `TC_CONNECT`; the shell checks it again at start-up (bad entries are dropped) and lets only `https` requests to those origins through, adding them to `connect-src`. Default: none. Navigation, new windows and scripts from those origins stay refused. A sign-in opens in the system browser through `openExternal`, not in the app.
+- **What a listed server sees.** Every request from the page carries `Origin: app://bundle` (measured: the simple `GET`, the CORS preflight `OPTIONS` and the `POST`; `location.origin` and `self.origin` are `app://bundle` too), so a server answers CORS for that exact origin. `e2e/hub.spec.ts` checks it against a local HTTPS stub hub with the hub's CORS rule, checks that an unlisted origin (another port, `http` on the listed host, any other host) is stopped by CSP `connect-src` and, with CSP bypassed, by the session's request filter, and runs the Stormwatch browser sign-in through `shell.openExternal` (stubbed). The stub's certificate is made per run with `openssl` and trusted only by the test's session.
 - **Local files only.** `app://bundle/<path>` serves files from `out/renderer` (inside the asar), with a path guard (`bundleFile`). Unknown routes fall back to `index.html`.
 - **No new windows, webviews, or navigation away.** A new-window request for a plain https URL from the page itself opens in the system browser through `shell.openExternal`, under the same rule as the bridge. That covers a `target="_blank"` link, such as the engine's link widget on a click or Enter. Every other new-window request is refused. Permission prompts are denied, except HTML fullscreen.
 - **DevTools only when unpackaged.** On macOS the app has a minimal menu (app, edit, window). Elsewhere there is no menu bar.
@@ -173,7 +175,7 @@ From this repo's root (a game uses `thunderclap-desktop`, above):
 |---|---|
 | `pnpm desktop:dev` | Builds main and preload, serves `harness/` with Vite on 127.0.0.1:5199, and opens it in Electron with hot reload. `pnpm desktop:dev --url http://localhost:5173` uses a dev server you already run instead |
 | `pnpm desktop:build` | This package's `dist`: builds `out/` and packages for this OS into `dist/desktop/` at the repo root (gitignored). Flags: `--mac`, `--win`, `--linux`; `--dir` (unpacked only); `--renderer <dir>` (package another built web app, such as a game's `dist/`, instead of the harness; any `dist/desktop/` inside it is skipped) |
-| `pnpm test:e2e:desktop` | Builds `out/` and runs `e2e/shell.spec.ts` with Playwright's Electron driver, a Playwright run of the shell on the desktop harness page |
+| `pnpm test:e2e:desktop` | Builds `out/` and runs `e2e/shell.spec.ts` (the shell on the desktop harness page) and `e2e/hub.spec.ts` (the shell against a local HTTPS stub hub; needs `openssl` on the PATH) with Playwright's Electron driver |
 | `pnpm check:host-electron` | Typecheck, lint and unit tests (also part of `pnpm check`) |
 
 Electron downloads its binary on first use, not at install. electron-builder downloads its own copy when packaging. Both downloads happen at build time only.
