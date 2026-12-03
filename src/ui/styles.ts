@@ -163,6 +163,9 @@ ${CSSU} .tc-link-fallback { min-width: 0; width: min(480px, 90vw); }
 .tc-region > * { flex: none; }
 .tc-region[data-region="top"], .tc-region[data-region="bottom"] { flex-direction: row; align-items: center; }
 .tc-region[data-region="left"], .tc-region[data-region="right"], .tc-region[data-region="cardLane"] { flex-direction: column; align-items: stretch; }
+/* A tight bar or rail pads less across its axis so a --tc-tap-min control fits (layout.ts sets --tc-bar-pad). */
+.tc-region[data-region="top"], .tc-region[data-region="bottom"] { padding-block: var(--tc-bar-pad, var(--tc-region-pad, 8px)); }
+.tc-region[data-region="left"], .tc-region[data-region="right"] { padding-inline: var(--tc-bar-pad, var(--tc-region-pad, 8px)); }
 .tc-region[data-region="captionLane"] { flex-direction: row; align-items: stretch; }
 .tc-region[data-region="fill"], .tc-region[data-region="modal"] { flex-direction: column; align-items: center; justify-content: center; }
 .tc-region[data-region="modal"] { position: absolute; }

@@ -16,6 +16,7 @@ import {
   applyTextScale,
   button,
   createOverlay,
+  defaultForms,
   h,
   slider,
   toggle,
@@ -30,12 +31,24 @@ const world = h('div', {
 const home = h('div', { id: 'home', tabindex: '-1', 'aria-label': 'Home' });
 root.append(world, home);
 
+// `?toprow=N` sets the phones' top bar to N CSS px, below the default (a game's tighter chrome),
+// so e2e/layout.spec.ts can check that a 44 px tap target still fits it.
+const topRow = Number(new URLSearchParams(location.search).get('toprow')) || 0;
+const phoneTop = (ff: 'phone-landscape' | 'phone-portrait') =>
+  topRow ? { rows: defaultForms[ff].rows.map((r, i) => (i === 0 ? topRow : r)) } : {};
 // Every form in CSS px (`units: 'css'`), so the widgets measure the same on every matrix row.
 const ui = createOverlay({
   parent: root,
   focusHome: () => home,
   caption: { reducedMotion: true },
-  layout: { forms: { desktop: { units: 'css' }, tablet: { units: 'css' } } },
+  layout: {
+    forms: {
+      desktop: { units: 'css' },
+      tablet: { units: 'css' },
+      'phone-landscape': phoneTop('phone-landscape'),
+      'phone-portrait': phoneTop('phone-portrait'),
+    },
+  },
 });
 ui.setFrame({ x: 0, y: 0, width: root.clientWidth, height: root.clientHeight });
 const layout = ui.layout;

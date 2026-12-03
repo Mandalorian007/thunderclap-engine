@@ -517,6 +517,28 @@ describe('overlay.layout (DOM)', () => {
     layout.destroy();
   });
 
+  it('a top bar tighter than a tap target plus pad pads less across it, never below 0', () => {
+    const rows = defaultForms['phone-landscape'].rows;
+    const tight = (top: number) =>
+      make({ classify, forms: { 'phone-landscape': { rows: [top, ...rows.slice(1)] } } });
+    let layout = tight(48);
+    layout.add(h('button'), { place: { default: 'top' } });
+    layout.add(h('button'), { place: { default: 'left' } });
+    expect(layout.region('top').style.getPropertyValue('--tc-bar-pad')).toBe('2px');
+    // The 56 px rail and the default 52 px bar already fit 44 + 4 + 4.
+    expect(layout.region('left').style.getPropertyValue('--tc-bar-pad')).toBe('');
+    ov!.destroy();
+    layout = tight(40);
+    layout.add(h('button'), { place: { default: 'top' } });
+    expect(layout.region('top').style.getPropertyValue('--tc-bar-pad')).toBe('0px');
+    ov!.destroy();
+    layout = make({ classify });
+    layout.add(h('button'), { place: { default: 'top' } });
+    expect(layout.state.regions.top!.height).toBe(52);
+    expect(layout.region('top').style.getPropertyValue('--tc-bar-pad')).toBe('');
+    layout.destroy();
+  });
+
   it('moves widgets on an orientation change and reports the new freeRect', () => {
     const layout = make({ classify });
     const btn = h('button');
