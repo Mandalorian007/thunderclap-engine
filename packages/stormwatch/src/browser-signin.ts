@@ -30,6 +30,14 @@ export interface BrowserSignIn {
   /** When the hub forgets this sign-in, unix ms. */
   readonly expiresAt: number;
   /**
+   * True when the client closes the browser for the player after a successful sign-in (the host
+   * has `closeExternal`: Capacitor's sheet on iOS). False on Android (a Custom Tab no app can
+   * close), the desktop shell and installed PWAs: the hub's page then says the player is signed
+   * in, and the game should tell them beforehand to close the browser and come back, for example
+   * "When Discord says you're signed in, close the browser to return".
+   */
+  readonly closesBrowser: boolean;
+  /**
    * Opens `url` with the host's `openExternal` and starts waiting. Call it inside the tap: a web
    * page (an installed PWA) may come back `blocked` otherwise. Desktop and store-app hosts open
    * for every activation.
@@ -166,6 +174,7 @@ export function browserSignIn(d: BrowserSignInDeps): BrowserSignIn {
   return {
     url,
     expiresAt,
+    closesBrowser: d.closeExternal !== undefined,
     open(activation) {
       const opened = d.openExternal(url, { activation });
       start();

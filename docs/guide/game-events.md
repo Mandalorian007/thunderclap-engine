@@ -174,6 +174,16 @@ void refreshLink();
 
 `sw.signOut()` forgets the session on this device; `sw.unlink()` also removes the link on the hub. Rewards already granted stay. The return URL must be an origin listed in your game's hub manifest; the hub also checks the form's Origin against it. Inside a cross-origin iframe (itch.io) the form would post inside the frame, where Discord will not load. Until there is a supported way out of the frame, the deprecated `sw.signInUrl()` (the legacy GET start, which puts the player key in the URL) opened top-level still works while the hub keeps it. This is a known limitation, deferred for now: no ThunderClap game ships in an iframe today.
 
+### Desktop and store apps: the browser sign-in
+
+The redirect can't come back to the Electron shell, a Capacitor app or an installed PWA, so there `sw.signInMethod()` answers `'browser'`: `beginBrowserSignIn()` opens Discord in a browser and the game waits for the hub to say the player finished (the [stormwatch reference](../../packages/stormwatch/README.md#browser-sign-in-desktop-store-apps-installed-pwas) has the code). The player ends on the hub's "You're signed in" page, and what happens to that page depends on the platform:
+
+- **iOS (Capacitor):** the client closes the in-app browser sheet and the game is back in front.
+- **Android (Capacitor):** the sign-in opens in a Chrome Custom Tab, which no app can close. The player closes it with the tab's close button or Back, and the game is already signed in when it reappears.
+- **Desktop shell, installed PWA:** the system browser keeps the page; the player switches back to the game.
+
+Tell the player before the browser opens, whenever `signIn.closesBrowser` is `false`: "When Discord says you're signed in, close the browser to come back." A player left looking at the hub's page with no idea the game has already finished is the confusing case to avoid.
+
 ## Privacy
 
 What the device stores, under the `thunderclap` namespace in the host's storage:

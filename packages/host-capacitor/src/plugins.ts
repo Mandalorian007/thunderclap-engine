@@ -35,7 +35,8 @@ export interface BrowserPlugin {
   open(options: { url: string }): Promise<void>;
   /**
    * Closes the sheet `open` showed. The plugin closes it on iOS and the web; on Android (a
-   * Custom Tab) it does nothing. Optional so an older or hand-made plugin still fits.
+   * Custom Tab) it does nothing, so the host leaves `closeExternal` out there. Optional so an
+   * older or hand-made plugin still fits.
    */
   close?(): Promise<void>;
 }
