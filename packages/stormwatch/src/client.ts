@@ -1,8 +1,8 @@
 /**
  * `createStormwatch`: the hub client a game makes when it wants Stormwatch. It holds the hub URL,
  * the game id, the player identity and the stored session, and offers the web Discord sign-in
- * (`/v1/link/discord/start`, then `#sw_session` / `#sw_error` on the way back), the session
- * reads (`/v1/me`, `/v1/unlink`), the "sign in to claim" read (`/v1/players/{id}/pending`) and
+ * (a form `POST /v1/link/discord/start`, then `#sw_session` / `#sw_error` on the way back), the
+ * session reads (`/v1/me`, `/v1/unlink`), the "sign in to claim" read (`/v1/players/{id}/pending`) and
  * the code link (`/v1/link/discord/code`) a future Discord Activity will use, and the browser
  * sign-in for desktop, store-app and installed-PWA builds (`/v1/link/discord/begin`, then
  * `/v1/link/claim`; browser-signin.ts). Nothing is fetched, opened or navigated until the game
@@ -45,7 +45,12 @@ export interface StormwatchPage {
   readonly matchMedia?: (query: string) => { readonly matches: boolean };
   /** For `signInMethod`: iOS Safari's `navigator.standalone` (read when present). */
   readonly navigator?: object;
+  /** For `startDiscordSignIn`, which submits a hidden form from it. */
+  readonly document?: SignInDocument;
 }
+
+/** The document parts `startDiscordSignIn` touches: it appends a hidden form and submits it. */
+export type SignInDocument = Pick<Document, 'createElement' | 'body'>;
 
 export interface StormwatchOptions {
   /**
@@ -99,11 +104,18 @@ export interface Stormwatch {
   /** The events transport for this hub (`stormwatchTransport({ hubUrl, fetch, playerKey })`, the key from `identity`). */
   readonly transport: EventsTransport<Grant>;
   /**
-   * The URL that starts the Discord sign-in. `returnTo` (default: this page without its hash)
-   * must be an origin the hub's manifest for this game lists. Carries the player key.
+   * The legacy GET URL that starts the Discord sign-in. `returnTo` (default: this page without
+   * its hash) must be an origin the hub's manifest for this game lists. Carries the player key.
+   * @deprecated The GET start puts the player key in the URL (and so in logs) and only works
+   * when the request carries the game's Referer. Use `startDiscordSignIn`, which POSTs.
    */
   signInUrl(returnTo?: string): string;
-  /** Navigates this page to `signInUrl(returnTo)`. In a cross-origin frame, open the URL top-level instead. */
+  /**
+   * Starts the Discord sign-in: submits a hidden top-level form `POST <hub>/v1/link/discord/start`
+   * (`game_id`, `player_id`, `player_key`, `return_to`) from this page, which leaves it. `returnTo`
+   * defaults to this page without its hash and must be an origin in the game's hub manifest.
+   * Needs the page's `document`.
+   */
   startDiscordSignIn(returnTo?: string): void;
   /**
    * Reads `#sw_session` or `#sw_error` from the URL after the hub sends the player back, stores
@@ -158,8 +170,17 @@ export interface DiscordSignInOptions {
   allowLoopbackHttp?: boolean;
 }
 
-/** `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`. Carries the player key. */
+/**
+ * `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`. Carries the player key.
+ * @deprecated The legacy GET start: the player key ends up in the URL (and so in logs), and the
+ * hub accepts it only with the game's Referer. Use `startDiscordSignIn`, which POSTs.
+ */
 export function discordSignInUrl(opts: DiscordSignInOptions): string {
+  return legacySignInUrl(opts);
+}
+
+/** `discordSignInUrl`'s body, kept out of the deprecated name for the client and tests. Internal. */
+export function legacySignInUrl(opts: DiscordSignInOptions): string {
   const q = new URLSearchParams({
     game_id: opts.gameId,
     player_id: opts.identity.playerId,
@@ -169,12 +190,37 @@ export function discordSignInUrl(opts: DiscordSignInOptions): string {
   return `${hubBase(opts.hubUrl, opts.allowLoopbackHttp)}/v1/link/discord/start?${q}`;
 }
 
-/** Navigates the page to `discordSignInUrl(opts)`. Pass `page` outside a browser. */
+/**
+ * Starts the Discord sign-in: appends a hidden form to `page.document` and submits it, a top-level
+ * `POST <hub>/v1/link/discord/start` (`application/x-www-form-urlencoded`: `game_id`,
+ * `player_id`, `player_key`, `return_to`). The browser sends the page's Origin, which the hub
+ * checks against the game's manifest; the player key stays out of the URL. Pass `page` outside a
+ * browser.
+ */
 export function startDiscordSignIn(
   opts: DiscordSignInOptions,
-  page: Pick<StormwatchPage, 'location'> = window,
+  page: { readonly document: SignInDocument } = window,
 ): void {
-  page.location.assign(discordSignInUrl(opts));
+  const doc = page.document;
+  const form = doc.createElement('form');
+  form.method = 'POST';
+  form.action = `${hubBase(opts.hubUrl, opts.allowLoopbackHttp)}/v1/link/discord/start`;
+  form.style.display = 'none';
+  const fields = {
+    game_id: opts.gameId,
+    player_id: opts.identity.playerId,
+    player_key: opts.identity.playerKey,
+    return_to: opts.returnTo,
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    const input = doc.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  doc.body.append(form);
+  form.submit();
 }
 
 function b64urlDecode(s: string): string {
@@ -315,14 +361,13 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     return s ? { authorization: `Bearer ${s.token}` } : null;
   };
 
-  const signInUrl = (returnTo?: string): string =>
-    discordSignInUrl({
-      hubUrl: hub,
-      gameId,
-      identity,
-      returnTo: returnTo ?? page().location.href.replace(/#.*$/, ''),
-      allowLoopbackHttp: loopback,
-    });
+  const signInOptions = (returnTo?: string): DiscordSignInOptions => ({
+    hubUrl: hub,
+    gameId,
+    identity,
+    returnTo: returnTo ?? page().location.href.replace(/#.*$/, ''),
+    allowLoopbackHttp: loopback,
+  });
 
   const claim = async (secret: string): Promise<ClaimAnswer> => {
     const { status, body } = await request(
@@ -399,8 +444,13 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       playerKey: identity.playerKey,
       allowLoopbackHttp: loopback,
     }),
-    signInUrl,
-    startDiscordSignIn: (returnTo) => page().location.assign(signInUrl(returnTo)),
+    signInUrl: (returnTo) => legacySignInUrl(signInOptions(returnTo)),
+    startDiscordSignIn: (returnTo) => {
+      const p = page();
+      const document = p.document;
+      if (!document) throw new Error('stormwatch: startDiscordSignIn needs `page.document`');
+      startDiscordSignIn(signInOptions(returnTo), { document });
+    },
     completeSignIn: (): SignInResult => {
       const p = page();
       const hash = p.location.hash.replace(/^#/, '');

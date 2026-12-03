@@ -10,6 +10,7 @@ export {
   type DiscordSignInOptions,
   discordSignInUrl,
   readSessionToken,
+  type SignInDocument,
   type SignInResult,
   type Stormwatch,
   type StormwatchOptions,

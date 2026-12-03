@@ -134,7 +134,7 @@ Linking ties the device's anonymous player to a Discord account, so rewards show
 
 - **Optional, never a gate.** The game is fully playable signed out. Grants made before linking are held and claimed on link. Never prompt on launch, never block a menu behind it.
 - **Visible only when it can work.** Show "Link Discord" only when a hub is configured (`HUB_URL` set). A button that cannot work is worse than none.
-- **It is a redirect.** `startDiscordSignIn()` leaves the page for Discord and the hub, which send the player back to the same URL. Flush the save first.
+- **It is a redirect.** `startDiscordSignIn()` submits a hidden form (`POST /v1/link/discord/start`) that leaves the page for the hub and Discord, which send the player back to the same URL. Flush the save first. The player key goes in the form body, not the URL.
 - **`completeSignIn()` at boot, early.** It reads `#sw_session` or `#sw_error` from the URL, stores the session and removes them from the address bar. Call it before analytics or error reporting read `location.href`, so the token is gone first.
 - **Errors are quiet.** A failed or cancelled sign-in gets one short toast ("Discord sign-in did not finish") and the game goes on.
 
@@ -172,7 +172,7 @@ linkButton.addEventListener('click', () => {
 void refreshLink();
 ```
 
-`sw.signOut()` forgets the session on this device; `sw.unlink()` also removes the link on the hub. Rewards already granted stay. The return URL must be an origin listed in your game's hub manifest. Inside a cross-origin iframe (itch.io), open `sw.signInUrl()` top-level yourself instead of calling `startDiscordSignIn()`.
+`sw.signOut()` forgets the session on this device; `sw.unlink()` also removes the link on the hub. Rewards already granted stay. The return URL must be an origin listed in your game's hub manifest; the hub also checks the form's Origin against it. Inside a cross-origin iframe (itch.io) the form would post inside the frame, where Discord will not load. Until there is a supported way out of the frame, the deprecated `sw.signInUrl()` (the legacy GET start, which puts the player key in the URL) opened top-level still works while the hub keeps it.
 
 ## Privacy
 
