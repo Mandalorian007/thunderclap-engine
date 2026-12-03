@@ -78,7 +78,7 @@ and `clock`.
 | `transport` | `stormwatchTransport` for this hub and fetch |
 | `signInUrl(returnTo?)` | `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`; `returnTo` defaults to this page without its hash and must be an origin in the game's hub manifest |
 | `startDiscordSignIn(returnTo?)` | navigates to `signInUrl` (in a cross-origin frame, open the URL top-level yourself) |
-| `completeSignIn()` | reads `#sw_session` or `#sw_error`, stores the session, removes them with `history.replaceState`; returns a `SignInResult`: `signed-in`, `error` or `none` |
+| `completeSignIn()` | reads `#sw_session` or `#sw_error`, stores the session, removes them with `history.replaceState`; returns a `SignInResult`: `signed-in`, `error` or `none`. A session for another `player_id` than this device's (a crafted link) is refused as `error: "wrong_player"` and not stored |
 | `getSession()` | the stored `StormwatchSession` (`token`, `accountId`, `playerId`, `gameId`, `expiresAt`), or null when absent or expired |
 | `signOut()` | forgets the session on this device (the hub link stays) |
 | `unlink()` | `POST /v1/unlink` with `Authorization: Bearer`, then forgets the session (also on a 401, before rethrowing) |

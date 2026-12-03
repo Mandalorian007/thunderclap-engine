@@ -73,7 +73,8 @@ export interface Stormwatch {
   startDiscordSignIn(returnTo?: string): void;
   /**
    * Reads `#sw_session` or `#sw_error` from the URL after the hub sends the player back, stores
-   * the session, and removes them from the address bar. Call once at boot.
+   * the session, and removes them from the address bar. Call once at boot. A session for another
+   * player than this device's is refused (`wrong_player`) and not stored.
    */
   completeSignIn(): SignInResult;
   /** The stored session, or null (none, unreadable or expired). */
@@ -266,6 +267,10 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       if (token !== null) {
         const session = readSessionToken(token);
         if (!session) return { status: 'error', error: 'bad_session' };
+        // The hub signs the player that started the sign-in. A token for another player is a
+        // link someone else crafted (`#sw_session=<their token>`): never adopt it.
+        if (session.playerId !== identity.playerId)
+          return { status: 'error', error: 'wrong_player' };
         writeToken(token);
         return { status: 'signed-in', session };
       }

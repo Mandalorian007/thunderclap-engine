@@ -237,6 +237,28 @@ describe('sign-in', () => {
     expect(sw2.getSession()).toBeNull();
   });
 
+  it('completeSignIn refuses a session for another player (a crafted #sw_session link)', () => {
+    const foreign = token({
+      acc: 'mallory',
+      pid: '01890000-0000-7000-8000-000000000001',
+      gid: 'g',
+      exp: 2_000_000_000,
+    });
+    const { page, href } = fakePage(`https://game.example/#sw_session=${foreign}`);
+    const storage = new MemoryStorage();
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage,
+      page,
+      clock: () => 1_000,
+    });
+    expect(sw.completeSignIn()).toEqual({ status: 'error', error: 'wrong_player' });
+    expect(href()).toBe('https://game.example/');
+    expect(sw.getSession()).toBeNull();
+  });
+
   it('treats an expired session as signed out', () => {
     const storage = new MemoryStorage();
     storage.setItem('thunderclap:stormwatch:session', token({ acc: 'a', exp: 10 }));
