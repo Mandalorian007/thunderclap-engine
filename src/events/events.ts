@@ -154,6 +154,34 @@ export interface EventsOptions<E extends EventMap = EventMap, G = unknown> {
   start?: boolean;
 }
 
+/** How the last batch went, for a debug view (`Events.stats().last`). */
+export interface EventsBatchResult {
+  /** Clock ms when the transport answered (or failed). */
+  readonly at: number;
+  readonly mode: FlushMode;
+  /** Events in the batch. */
+  readonly events: number;
+  readonly accepted: number;
+  readonly duplicate: number;
+  readonly rejected: number;
+  readonly grants: number;
+  /** Set when the transport threw: the error's `code`, else its message. */
+  readonly error?: string;
+}
+
+/** A snapshot of the client for a debug view. Cheap: no storage reads but the dead-letter list. */
+export interface EventsStats {
+  readonly pending: number;
+  readonly sending: boolean;
+  /** Failed sends in a row (the backoff exponent). */
+  readonly failures: number;
+  /** Clock ms of the next retry while backing off, else null. */
+  readonly retryAt: number | null;
+  /** The last batch's outcome, or null before the first. */
+  readonly last: EventsBatchResult | null;
+  readonly deadLetters: number;
+}
+
 type Args<M, K extends keyof M> = M[K] extends undefined ? [payload?: M[K]] : [payload: M[K]];
 
 export interface Events<E extends EventMap = EventMap> {
@@ -173,6 +201,8 @@ export interface Events<E extends EventMap = EventMap> {
   /** The dead-letter store, oldest first. */
   deadLetters(): readonly DeadLetter[];
   clearDeadLetters(): void;
+  /** Queue, flight, backoff and last-batch state, for a debug view. */
+  stats(): EventsStats;
   /** Stops timers and listeners. Queued events stay stored for the next page. */
   dispose(): void;
 }
@@ -440,10 +470,12 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
   let liveTimer: unknown = null;
   let retryTimer: unknown = null;
   let failures = 0;
+  let retryAt: number | null = null;
+  let last: EventsBatchResult | null = null;
 
   const cancelRetry = () => {
     if (retryTimer !== null) timers.clearTimeout(retryTimer);
-    retryTimer = null;
+    retryTimer = retryAt = null;
   };
 
   const scheduleRetry = (atLeastMs = 0) => {
@@ -455,8 +487,9 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       backoffMax,
       Math.max(atLeastMs, exp / 2 + (exp / 2) * randomUnit(random)),
     );
+    retryAt = clock() + delay;
     retryTimer = timers.setTimeout(() => {
-      retryTimer = null;
+      retryTimer = retryAt = null;
       wantCatchup = true;
       void ensureRunning();
     }, delay);
@@ -489,6 +522,17 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       if (!reply || !Array.isArray(reply.results)) throw new Error('events: malformed reply');
     } catch (e) {
       const err = e as Partial<EventsTransportError> | null;
+      const n = batch.length;
+      last = {
+        at: clock(),
+        mode,
+        events: n,
+        accepted: 0,
+        duplicate: 0,
+        rejected: err?.retryable === false ? n : 0,
+        grants: 0,
+        error: String(err?.code ?? err?.message ?? e),
+      };
       if (err && err.retryable === false) {
         const reason = err.code ?? err.message ?? 'batch_refused';
         deadLetter(batch, () => reason);
@@ -500,11 +544,16 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
     }
     const inBatch = new Set(batch.map((e) => e.event_id));
     const rejected = new Map<string, string>();
+    let accepted = 0;
+    let duplicate = 0;
     for (const r of reply.results) {
       if (!r || !inBatch.has(r.event_id)) continue;
       inBatch.delete(r.event_id);
-      if (r.status === 'accepted' || r.status === 'duplicate') forget(r.event_id);
-      else if (r.status === 'rejected') rejected.set(r.event_id, r.reason ?? 'rejected');
+      if (r.status === 'accepted' || r.status === 'duplicate') {
+        if (r.status === 'accepted') accepted++;
+        else duplicate++;
+        forget(r.event_id);
+      } else if (r.status === 'rejected') rejected.set(r.event_id, r.reason ?? 'rejected');
       else inBatch.add(r.event_id);
     }
     deadLetter(
@@ -512,6 +561,15 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       (e) => rejected.get(e.event_id)!,
     );
     const grants = Array.isArray(reply.grants) ? reply.grants : [];
+    last = {
+      at: clock(),
+      mode,
+      events: batch.length,
+      accepted,
+      duplicate,
+      rejected: rejected.size,
+      grants: grants.length,
+    };
     if (grants.length) call(opts.onGrants, grants, { mode, events: batch.length });
     if (inBatch.size) {
       // The backend answered for only some events: keep the rest and try later.
@@ -632,6 +690,14 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
     emit: emit as Events<E>['emit'],
     flush: () => catchUp(true).catch(report),
     deadLetters: () => readDead(),
+    stats: () => ({
+      pending: outbox.size,
+      sending: running !== null,
+      failures,
+      retryAt,
+      last,
+      deadLetters: readDead().length,
+    }),
     clearDeadLetters: () => {
       try {
         store.removeItem(deadKey);

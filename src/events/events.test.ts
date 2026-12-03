@@ -223,6 +223,55 @@ describe('events', () => {
     expect(ev.deadLetters()).toEqual([]);
   });
 
+  it('stats() reports the queue, the last batch, the backoff and dead letters', async () => {
+    let script: (batch: readonly GameEvent[]) => EventResult[] = () => [];
+    const { ev, timers, setHandler } = setup({
+      handler: async (batch) => ({ results: script(batch), grants: ['xp'] }),
+    });
+    expect(ev.stats()).toEqual({
+      pending: 0,
+      sending: false,
+      failures: 0,
+      retryAt: null,
+      last: null,
+      deadLetters: 0,
+    });
+    ev.emit('g.run_completed', { score: 1 });
+    ev.emit('g.run_completed', { score: 2 });
+    expect(ev.stats().pending).toBe(2);
+    script = (batch) => [
+      { event_id: batch[0]!.event_id, status: 'duplicate' },
+      { event_id: batch[1]!.event_id, status: 'rejected', reason: 'bad_payload' },
+    ];
+    await timers.advance(1500);
+    const s = ev.stats();
+    expect(s.pending).toBe(0);
+    expect(s.deadLetters).toBe(1);
+    expect(s.last).toMatchObject({
+      mode: 'live',
+      events: 2,
+      accepted: 0,
+      duplicate: 1,
+      rejected: 1,
+      grants: 1,
+    });
+    expect(s.last?.error).toBeUndefined();
+
+    setHandler(() =>
+      Promise.reject(new EventsTransportError('busy', { retryable: true, code: 'busy' })),
+    );
+    ev.emit('g.opened');
+    await timers.advance(1500);
+    const f = ev.stats();
+    expect(f.pending).toBe(1);
+    expect(f.failures).toBe(1);
+    expect(f.retryAt).toBeGreaterThan(f.last!.at);
+    expect(f.last).toMatchObject({ events: 1, accepted: 0, rejected: 0, error: 'busy' });
+    setHandler(acceptAll);
+    await ev.flush();
+    expect(ev.stats()).toMatchObject({ pending: 0, failures: 0, retryAt: null });
+  });
+
   it('a whole-batch refusal dead-letters the batch', async () => {
     const { ev, timers, setHandler } = setup();
     setHandler(() =>
