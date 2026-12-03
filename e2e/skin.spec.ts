@@ -69,32 +69,26 @@ async function toPage(p: SkinProbe): Promise<Pt> {
 }
 
 /**
- * A screenshot of the page (what the swapchain presented) bracketed by two reads, kept once the
- * tip probe moved under 8 logical px across it (so the pixels and the second read's probes are
- * one pose) and `ok` holds for both reads. A starved runner's screenshot can take 500 ms, a
- * sixth of a radian of sway. Retries for up to 12 s, then fails.
+ * Hold the tubes at animation time `t`, wait until two frames at that pose have been presented,
+ * and take a screenshot. The pose cannot move during the screenshot, so the pixels and the
+ * read's probes are one pose however slow a loaded machine is (the old version raced the live
+ * sway against the screenshot and timed out under a parallel run).
  */
-async function snapshot(
-  page: Page,
-  ok: (s: HarnessSkinState) => boolean = () => true,
-): Promise<{ png: string; s: HarnessSkinState }> {
-  const deadline = Date.now() + 12_000;
-  let last = '';
-  while (Date.now() < deadline) {
-    const before = await read();
-    if (!ok(before)) continue;
-    const png = (await page.screenshot({ scale: 'css', animations: 'disabled' })).toString(
-      'base64',
-    );
-    const s = await read();
-    const drift = Math.hypot(
-      s.probes.tip.x - before.probes.tip.x,
-      s.probes.tip.y - before.probes.tip.y,
-    );
-    if (drift < 8 && ok(s)) return { png, s };
-    last = `drift ${drift.toFixed(1)} px, sway ${before.sway.toFixed(2)} -> ${s.sway.toFixed(2)}`;
-  }
-  throw new Error(`no settled screenshot in 12 s (last: ${last})`);
+async function snapshot(page: Page, t: number): Promise<{ png: string; s: HarnessSkinState }> {
+  const start = (await read()).frames;
+  await frame.evaluate((at) => window.__harnessSkin?.hold(at), t);
+  await expect
+    .poll(async () => {
+      const s = await read();
+      return s.time === t ? s.frames - start : -1;
+    })
+    .toBeGreaterThanOrEqual(2);
+  const before = await read();
+  const png = (await page.screenshot({ scale: 'css', animations: 'disabled' })).toString('base64');
+  const s = await read();
+  expect(s.time).toBe(t);
+  expect(s.probes.tip).toEqual(before.probes.tip);
+  return { png, s };
 }
 
 /** Average colour of the 3×3 CSS px around each page point of a `snapshot`'s screenshot. */
@@ -129,11 +123,9 @@ test('boots two skinned tubes from one palette in a lit, shadowed scene', async 
   wrapper,
 }) => {
   await open(page, wrapper);
-  // Sample near full bend, where the tip moves slowest between the screenshot and the read.
-  await expect
-    .poll(async () => Math.abs((await read()).sway), { intervals: [60], timeout: 12_000 })
-    .toBeGreaterThan(0.7);
-  const { png, s } = await snapshot(page, (s) => Math.abs(s.sway) > 0.7);
+  // Full bend: sin(2π · 0.125 · 2) = 1.
+  const { png, s } = await snapshot(page, 2);
+  expect(s.sway).toBeCloseTo(1, 3);
   expect(s.gpuErrors).toBe(0);
   // Ground, a shadow-casting block and two tubes (one skinned material, one palette).
   expect(s.stats.instances).toBe(4);
@@ -158,21 +150,16 @@ test('the joints sway the tube: the tip probe moves and its old pixel changes co
   wrapper,
 }) => {
   await open(page, wrapper);
-  // Start from a frame with the first tube near upright: the sway is an eighth of a cycle per
-  // second, so one second later |sway| is at least sin(π/4 - 0.3) even after a slow screenshot.
-  // Poll faster than the default back-off (which settles at 1 s and could keep sampling the
-  // same phases).
-  await expect
-    .poll(async () => Math.abs((await read()).sway), { intervals: [60], timeout: 12_000 })
-    .toBeLessThan(0.3);
-  const { png: pngA, s: a } = await snapshot(page, (s) => Math.abs(s.sway) < 0.3);
+  // The live loop animates: animation time and the sway advance on their own.
+  const live = await read();
+  await expect.poll(async () => (await read()).time).toBeGreaterThan(live.time + 0.2);
+  expect((await read()).sway).not.toBe(live.sway);
+  // Then two held poses one second of animation apart: upright (sway 0) and an eighth of a
+  // cycle later (sway sin(π/4)). Held, so a slow screenshot cannot blur the comparison.
+  const { png: pngA, s: a } = await snapshot(page, 8);
   const tipA = await toPage(a.probes.tip);
   const [colourA] = await pixels(page, pngA, [tipA]);
-  // One second of animation time, measured by the page's own clock.
-  await expect
-    .poll(async () => (await read()).time, { intervals: [60] })
-    .toBeGreaterThanOrEqual(a.time + 1);
-  const { png: pngB, s: b } = await snapshot(page);
+  const { png: pngB, s: b } = await snapshot(page, 9);
   expect(b.frames).toBeGreaterThan(a.frames);
   expect(Math.abs(b.sway), `sway ${a.sway} -> ${b.sway}`).toBeGreaterThan(0.4);
   // The tip travelled (logical px) and its world position changed; the foot stayed.

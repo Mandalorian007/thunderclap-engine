@@ -129,11 +129,6 @@ test.describe('demo: arpg', () => {
     await expect(page.locator('#arpg-map')).toBeVisible();
     expect(s.cameraPitch).toBe(50);
     expect(s.gpuErrors).toBe(0);
-    if (info.project.name.startsWith('desktop')) {
-      await expect
-        .poll(async () => (await read(page)).fps, { timeout: 15_000 })
-        .toBeGreaterThan(MIN_FPS_DESKTOP);
-    }
     // Content bars (ws/ui-8): the orbs and slots fit the bottom bar, the gear row the top one.
     expect(s.overflows).toEqual([]);
     if (s.formFactor === 'phone-landscape') {
@@ -158,6 +153,19 @@ test.describe('demo: arpg', () => {
     }
     await expect(page.locator('#arpg-replay')).toBeVisible();
     expect(layoutWarnings).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  // Frame rate is a `@perf` test: it runs on the serial `-perf` rows after the matrix
+  // (playwright.config.ts), where no other browser shares the GPU.
+  test('desktop: holds a playable frame rate', { tag: '@perf' }, async ({ page }) => {
+    const { errors } = await boot(page);
+    await expect
+      .poll(async () => (await read(page)).frame, { timeout: 15_000 })
+      .toBeGreaterThan(40);
+    await expect
+      .poll(async () => (await read(page)).fps, { timeout: 15_000 })
+      .toBeGreaterThan(MIN_FPS_DESKTOP);
     expect(errors).toEqual([]);
   });
 

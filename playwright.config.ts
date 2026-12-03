@@ -116,6 +116,16 @@ export const WEBKIT_SPECS = [
   'audio4',
 ];
 const webkitMatch = new RegExp(`(^|/)e2e/(${WEBKIT_SPECS.join('|')})\\.spec\\.ts$`);
+/**
+ * Frame-rate checks are tagged `@perf` and run on their own rows after everything else, one test
+ * at a time (`workers: 1`, `dependencies` on every other row). In the parallel matrix five
+ * browsers share one GPU, and a desktop demo dipping under 20 fps there measured the run, not
+ * the engine (E-0xx). The other rows skip `@perf`. `--project desktop-1280-perf --no-deps` runs
+ * them alone.
+ */
+const PERF = /@perf/;
+const PERF_ROWS = ['desktop-1280', 'desktop-1920'] as const;
+
 const webkitOn =
   process.env.E2E_WEBKIT === '1' ||
   (process.env.E2E_WEBKIT !== '0' && process.platform === 'darwin');
@@ -140,6 +150,7 @@ export default defineConfig<HarnessOptions>({
     ...MATRIX.map((m) => ({
       name: m.name,
       ...(m.testMatch ? { testMatch: m.testMatch } : {}),
+      grepInvert: PERF,
       use: {
         browserName: 'chromium' as const,
         launchOptions: { args: webgpuArgs() },
@@ -155,6 +166,7 @@ export default defineConfig<HarnessOptions>({
           {
             name: 'webkit-ipad',
             testMatch: webkitMatch,
+            grepInvert: PERF,
             use: {
               ...devices['iPad Pro 11 landscape'],
               browserName: 'webkit' as const,
@@ -163,6 +175,30 @@ export default defineConfig<HarnessOptions>({
           },
         ]
       : []),
+    ...PERF_ROWS.map((row, i) => {
+      const m = MATRIX.find((e) => e.name === row);
+      if (!m) throw new Error(`no matrix row ${row}`);
+      return {
+        name: `${row}-perf`,
+        grep: PERF,
+        workers: 1,
+        // After the whole matrix (and the previous perf row), so nothing else shares the GPU.
+        dependencies: [
+          ...MATRIX.map((e) => e.name),
+          ...(webkitOn ? ['webkit-ipad'] : []),
+          ...(i > 0 ? [`${PERF_ROWS[i - 1]}-perf`] : []),
+        ],
+        use: {
+          browserName: 'chromium' as const,
+          launchOptions: { args: webgpuArgs() },
+          viewport: { width: m.width, height: m.height },
+          isMobile: false,
+          hasTouch: false,
+          deviceScaleFactor: 1,
+          wrapper: 'top' as const,
+        },
+      };
+    }),
   ],
   webServer: [
     {

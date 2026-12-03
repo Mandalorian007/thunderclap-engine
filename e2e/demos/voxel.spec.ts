@@ -315,7 +315,7 @@ test('?still&time=0.25 parks the day at noon', async ({ page, wrapper }) => {
   expect(pageErrors()).toEqual([]);
 });
 
-test('desktop: runs above 20 fps', async ({ page, wrapper }) => {
+test('desktop: runs above 20 fps', { tag: '@perf' }, async ({ page, wrapper }) => {
   test.skip(!/^desktop-/.test(test.info().project.name), 'desktop rows only');
   await open(page, wrapper);
   await frames(40);
