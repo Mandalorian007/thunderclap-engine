@@ -6,7 +6,11 @@
  * - both eyes execute the same bundles (one bundle a pass for the pair), and a running frame
  *   records no new bundle while particles spawn and weather falls;
  * - each effect draws in both eyes: with everything paused, removing it changes the picture at
- *   its probe in each half (screenshots, no golden image);
+ *   its probe in each half (screenshots, no golden image). The page runs a fixed clock
+ *   (`?steps=N`: 1/60 s a frame, paused after N steps), so the paused picture is the same however
+ *   fast frames came, and each screenshot waits for frames the GPU has finished, not just
+ *   submitted (a full parallel run once measured 2.67 against the particles' bar of 4; a settled
+ *   picture measures about 153);
  * - the weather demo runs two configs: the dust storm and snow draw different pictures in each
  *   half, each with live instances.
  */
@@ -25,17 +29,22 @@ interface Box {
 let frame: Frame;
 const errors: string[] = [];
 
-async function open(page: Page, wrapper: string): Promise<void> {
+/**
+ * Open the page. With `steps`, it runs a fixed clock and pauses itself after that many steps:
+ * wait for the pause, then a few frames so the screenshot shows the paused picture.
+ */
+async function open(page: Page, wrapper: string, steps = 0): Promise<void> {
   errors.length = 0;
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
+  const path = steps > 0 ? `fx-core.html?steps=${steps}` : 'fx-core.html';
   if (wrapper === 'top') {
-    await page.goto(`${HARNESS_URL}fx-core.html`);
+    await page.goto(`${HARNESS_URL}${path}`);
     frame = page.mainFrame();
   } else {
-    await page.goto(`${WRAPPER_URL}?page=${encodeURIComponent('fx-core.html')}`);
+    await page.goto(`${WRAPPER_URL}?page=${encodeURIComponent(path)}`);
     frame = await harnessFrame(page);
   }
   await expect
@@ -45,7 +54,18 @@ async function open(page: Page, wrapper: string): Promise<void> {
       return s?.ready ? s.frames : -1;
     })
     .toBeGreaterThanOrEqual(5);
+  if (steps > 0) {
+    await expect.poll(async () => (await read()).paused, { timeout: 20_000 }).toBe(true);
+    expect((await read()).steps).toBe(steps);
+    await frames(4);
+  }
 }
+
+/**
+ * Fixed-clock steps before the still pictures: 1 s, a full fountain plume through the probe
+ * (it reaches the probe in about 0.15 s) and a few seconds of frames even on a loaded GPU.
+ */
+const STILL_STEPS = 60;
 
 function read(): Promise<HarnessFxCoreState> {
   return frame.evaluate(() => {
@@ -60,9 +80,14 @@ async function set(o: FxCoreSet): Promise<void> {
   await frames(4);
 }
 
+/**
+ * Wait until the GPU has finished `n` frames submitted after this call, not just until the page
+ * submitted them: under a GPU shared by five workers submits run ahead, and a screenshot taken
+ * on the submit count alone can still show the picture from before a `set`.
+ */
 async function frames(n: number): Promise<void> {
   const start = (await read()).frames;
-  await expect.poll(async () => (await read()).frames).toBeGreaterThanOrEqual(start + n);
+  await expect.poll(async () => (await read()).framesDone).toBeGreaterThanOrEqual(start + n);
 }
 
 async function canvasBox(): Promise<Box> {
@@ -147,9 +172,9 @@ test('three effects join the core; both eyes execute the same bundles, held acro
 });
 
 test('water, particles and weather each draw in both eyes', async ({ page, wrapper }) => {
-  await open(page, wrapper);
+  await open(page, wrapper, STILL_STEPS);
+  // ParticleSystem.alive is counted on the GPU a few frames late.
   await expect.poll(async () => (await read()).particlesAlive).toBeGreaterThan(100);
-  await set({ paused: true });
   const all = await shot(page);
   const s = await read();
   const probes = (k: 'water' | 'fountain') =>
@@ -179,8 +204,8 @@ test('water, particles and weather each draw in both eyes', async ({ page, wrapp
 });
 
 test('the weather demo runs two configs: a dust storm and snow', async ({ page, wrapper }) => {
-  await open(page, wrapper);
-  await set({ paused: true, water: false, particles: false });
+  await open(page, wrapper, STILL_STEPS);
+  await set({ water: false, particles: false });
   const dust = await shot(page);
   const d = await read();
   expect(d.weather).toMatchObject({ config: 'dust', layers: 2 });

@@ -6,7 +6,10 @@
  * particles, and `Weather` (a desert dust storm by default; `?weather=snow|rain`, or the api).
  * Both eyes are one `union` cull group, so each pass is one recorded bundle executed by both
  * halves of the surface. `api.set({ paused })` freezes every effect so on/off probes compare
- * still pictures. Nothing here is a game: the geometry and shader are the two-views page's.
+ * still pictures. `?steps=N` runs a fixed clock instead of the wall clock: every frame advances
+ * 1/60 s and the page pauses itself after N steps, so the paused picture is the same however
+ * slowly frames arrive (the effects' random streams are seeded, see src/fx/random.ts). Nothing
+ * here is a game: the geometry and shader are the two-views page's.
  */
 
 import {
@@ -50,6 +53,9 @@ const CONFIGS: Record<Exclude<FxCoreWeather, 'off'>, WeatherConfig> = {
 };
 const query = new URLSearchParams(location.search);
 const startWeather = (query.get('weather') ?? 'dust') as FxCoreWeather;
+/** `?steps=N`: a fixed 1/60 s step a frame, paused after N steps (0: the wall clock). */
+const STEPS = Math.max(0, Math.floor(Number(query.get('steps') ?? 0)) || 0);
+const FIXED_DT = 1 / 60;
 
 function eyeState(viewIndex: number, x: number): FxCoreEye {
   const p = (): FxCoreProbe => ({ x: 0, y: 0 });
@@ -66,6 +72,8 @@ const state: HarnessFxCoreState = {
   ready: false,
   gpu: 'pending',
   frames: 0,
+  framesDone: 0,
+  steps: 0,
   gpuErrors: 0,
   paused: query.has('still'),
   show: { water: true, particles: true },
@@ -435,13 +443,15 @@ async function main(): Promise<void> {
 
   const frame = (): void => {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = STEPS > 0 ? FIXED_DT : Math.min(0.1, (now - last) / 1000);
     last = now;
     if (!state.paused) {
       fountain.emit(burst, 40);
       fountain.update(dt);
       water.update(dt);
       weather.update(dt);
+      state.steps++;
+      if (state.steps === STEPS) state.paused = true;
     } else {
       fountain.update(0);
     }
@@ -482,7 +492,13 @@ async function main(): Promise<void> {
       state.eyes[i as 0 | 1].passes = core.stats.passes - p;
     }
     gpu.device.queue.submit([encoder.finish()]);
-    state.frames++;
+    const n = ++state.frames;
+    gpu.device.queue.onSubmittedWorkDone().then(
+      () => {
+        if (n > state.framesDone) state.framesDone = n;
+      },
+      () => {},
+    );
     state.particlesAlive = fountain.alive;
     state.weather.instances = shown.weather ? weather.instances : 0;
     state.weather.layers = weather.layerCount;
