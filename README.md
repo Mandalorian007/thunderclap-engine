@@ -81,7 +81,7 @@ Each line names where to start and links its guide or reference. [docs/OFFERING.
 - **Audio.** Buses, a synth, sound recipes, music stems, spatial voices and zones: `ctx.audio`, `createMusic` ([audio](src/audio/README.md)).
 - **Saves.** Versioned, schema-checked slots with migrations: `createSaveStore`, `s`, `createSlotManager` ([Testing your game](docs/guide/testing-your-game.md#test-the-save-schema), [save](src/save/README.md)).
 - **Analytics.** Typed, batched events to a sink you supply: `createAnalytics` ([analytics](src/analytics/README.md)).
-- **Game events.** Events that must arrive exactly once (rewards, progress), kept in an outbox across reloads and offline play and sent through a transport you supply: `createEvents` ([events](src/events/README.md)); `@thunderclap-engine/stormwatch` is the Stormwatch transport and sign-in ([README](packages/stormwatch/README.md)).
+- **Game events.** Events that must arrive exactly once (rewards, progress), kept in an outbox across reloads and offline play and sent through a transport you supply: `createEvents` ([events](src/events/README.md)); `@thunderclap-engine/stormwatch` is the Stormwatch transport and sign-in ([README](packages/stormwatch/README.md), [guide](docs/guide/game-events.md)).
 - **Networking.** Sessions, live queries, prediction and interpolation over a transport you supply: `createNet` ([net](src/net/README.md)).
 - **i18n.** String tables, plurals through `Intl`, a runtime locale swap: `createI18n` ([i18n](src/i18n/README.md)).
 - **Test kit.** A fake host, a fixed clock and a fake GPU for a game's unit tests: `@thunderclap-engine/engine/testing` ([Testing your game](docs/guide/testing-your-game.md), [testing](src/testing/README.md)).
@@ -228,8 +228,9 @@ Short, task-shaped walkthroughs. Each opens with what you'll build and ends with
 7. [Style and post](docs/guide/style-and-post.md): the post stack, quality tiers, FX, sky, water and weather.
 8. [VR](docs/guide/xr.md): entering VR, controllers and hands, per-eye post, panels.
 9. [Testing your game](docs/guide/testing-your-game.md): the `./testing` kit (fake host, fixed clock, fake GPU), replay tests, the harness pattern and `expect.poll`.
-10. [Write a server game](docs/guide/server-game.md): a Rust server on `tc-sim` and `tc-net`, commands and inputs, queries and the entity stream, prediction, reconnects.
-11. [Migrating to v1](docs/guide/migrating-to-v1.md): every 0.x name removed in 1.0.0, its v1 replacement and its module.
+10. [Report game events and link Discord](docs/guide/game-events.md): typed events, offline outbox, grants (live and catch-up), optional Discord sign-in, privacy and a fake transport.
+11. [Write a server game](docs/guide/server-game.md): a Rust server on `tc-sim` and `tc-net`, commands and inputs, queries and the entity stream, prediction, reconnects.
+12. [Migrating to v1](docs/guide/migrating-to-v1.md): every 0.x name removed in 1.0.0, its v1 replacement and its module.
 
 The module READMEs under `src/<module>/` are the full reference.
 

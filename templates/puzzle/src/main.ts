@@ -8,6 +8,7 @@ import { createGame } from '@thunderclap-engine/engine';
 import { createAnalytics } from '@thunderclap-engine/engine/analytics';
 import { COLLECT_URL, createBeaconSink, type Events } from './analytics';
 import { type Action, bindings, type Game, type GameCtx } from './ctx';
+import { connectEvents } from './game-events';
 import { layoutSpec } from './layout/spec';
 import { createBoard } from './rules/board';
 import { createProgressStore, type ProgressStore } from './save/schema';
@@ -49,6 +50,11 @@ if (engine) {
       })
     : null;
   analytics?.attach(engine);
+  // Game events for a rewards hub, only when one is wired (`HUB_URL` in src/game-events.ts);
+  // null here. Connected first so a Discord sign-in's return leaves the address bar early.
+  const events = connectEvents(engine.host, (text) =>
+    engine.ui.toasts.show(text, { tone: 'success', duration: 3000 }),
+  );
 
   const game: Game = {
     board: createBoard(COLS, ROWS, engine.save.get().seed),
@@ -58,6 +64,7 @@ if (engine) {
   const ctx: GameCtx = Object.assign(engine, {
     game,
     analytics,
+    events,
     newGame() {
       const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) | 0;
       game.board = createBoard(COLS, ROWS, seed);

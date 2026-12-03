@@ -21,7 +21,7 @@ What each template tests:
 
 | Template | Tests |
 | --- | --- |
-| `puzzle` | `rules/board.test.ts` (dealing and moves), `save/schema.test.ts`, `analytics.test.ts` |
+| `puzzle` | `rules/board.test.ts` (dealing and moves), `save/schema.test.ts`, `analytics.test.ts`, `game-events.test.ts` (a fake hub transport) |
 | `platformer` | `physics/physics.test.ts` (collision, coyote time, jump buffer), `levels/format.test.ts`, `save/schema.test.ts` |
 | `first-person` | `world/terrain.test.ts`, `world/mesher.test.ts` |
 | `third-person` | `character/rig.test.ts`, `character/controller.test.ts`, `character/cosmetics.test.ts`, `world/stones.test.ts`, `enemies/enemies.test.ts` |

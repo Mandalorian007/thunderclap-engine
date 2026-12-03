@@ -15,6 +15,7 @@ index.html          the page: a positioned #app the engine mounts into
 src/main.ts         createGame(...) → engine ctx; widened with the game's nouns; one scene pushed
 src/ctx.ts          Action names, their bindings, GameCtx (= EngineCtx + game nouns)
 src/analytics.ts    the game's events (level_start, level_complete) and createBeaconSink(url); off until COLLECT_URL is set
+src/game-events.ts  facts for a rewards hub (pairs.board_cleared), grantMessage; off until HUB_URL is set and a transport wired
 src/rules/          pure TypeScript: Board, createBoard, reveal, settle, phase. No DOM; only createRandom from the engine
 src/scenes/board.ts the scene: input → rules, rules → sprites; camera fitted to the free rect
 src/save/schema.ts  the save: schema, version, migrations, createProgressStore(host), recordWin
@@ -26,10 +27,10 @@ src/ui/hud.ts       DOM widgets registered against layout regions
 
 1. **Rules are pure.** `rules/` imports nothing from the DOM and nothing from the engine but `createRandom` (`@thunderclap-engine/engine/core`, seeded, the same sequence everywhere), and never reads time or `Math.random`: `createRandom(seed)` deals the board. A move is a function `(Board, input) => Board` that returns a new board; the input board is never mutated. Every rule has a unit test.
 2. **Rendering, not mechanics.** The scene draws what the rules say and turns actions into rule calls. Game state lives in `ctx.game`, not in the scene's closure (the scene keeps only animation state).
-3. **No network without a decision.** The engine makes no network call. The template's one network path is analytics: `createBeaconSink(url)` in `src/analytics.ts`, built only when `COLLECT_URL` is set (it is `null` here); set it only with an endpoint you own and the consent your product needs. Saves go through the host's storage.
+3. **No network without a decision.** The engine makes no network call. The template's network paths are analytics (`createBeaconSink(url)` in `src/analytics.ts`, built only when `COLLECT_URL` is set) and game events (`connectEvents` in `src/game-events.ts`, only when `HUB_URL` is set and a transport is wired). Both are `null` here; set one only with an endpoint you own and the consent your product needs. Saves go through the host's storage.
 4. **Zero allocations per frame.** `render` mutates pre-built `Transform`s and `DrawParams`; nothing is created inside `render` or `update` in steady state.
 5. **Devices never leak past `ctx.ts`.** Scenes read actions (`input.pressed('select')`), never keys, buttons or touches.
-6. **Import only the public map.** `@thunderclap-engine/engine` and `@thunderclap-engine/engine/<module>` (`core`, `render`, `input`, `ui`, `save`, `host`, `platform`, `post`, `fx`, `audio`, `analytics`). Never a path into the engine's `src/`.
+6. **Import only the public map.** `@thunderclap-engine/engine` and `@thunderclap-engine/engine/<module>` (`core`, `render`, `input`, `ui`, `save`, `host`, `platform`, `post`, `fx`, `audio`, `analytics`, `events`). Never a path into the engine's `src/`.
 
 ## The engine's nouns
 
@@ -46,6 +47,17 @@ src/ui/hud.ts       DOM widgets registered against layout regions
 - **Save** (`@thunderclap-engine/engine/save`): `createSaveStore({ game, slot, version, migrations, defaults, schema, host })`. Schema with `s.object({...})`, `s.number({ min, int })`, `s.nullable`, `s.array`, `s.optional`, `s.literal`; `Infer<typeof Schema>` gives the type. `save.get()` (read-only), `save.update(d => next)` (validated, debounced write; returns `false` when the schema rejects), `save.flush()` (also on hide and device loss), `save.persistent` (false in blocked storage: tell the player). Changing the shape: bump `SAVE_VERSION`, add `migrations[oldVersion]`, keep the old data readable; the engine backs up anything it cannot migrate. Test with `storage: new MemoryStorage()`.
 - **Analytics** (`@thunderclap-engine/engine/analytics`): `createAnalytics<Events>({ sink, onError })`, `analytics.attach(engine)` (emits `game_start`, `session_end` on hide), `analytics.emit('level_start', { level })`. The sink is the game's: `createBeaconSink(url)` in `src/analytics.ts`. `ctx.analytics` is `null` when `COLLECT_URL` is unset, so call it as `ctx.analytics?.emit(...)`.
 - **Host** (`@thunderclap-engine/engine/host`): the page the game runs in (`web` top-level or iframe, Electron through `@thunderclap-engine/host-electron`): `openExternal`, `copyText`, `fullscreen`, `storage`. The game never touches `window.open`, the clipboard or `localStorage` directly.
+- **Game events** (`@thunderclap-engine/engine/events`): `createGameEvents({ transport, identity, host, onGrants })` in `src/game-events.ts` wraps `createEvents<GameEvents>`. `ctx.events?.emit('pairs.board_cleared', { size, moves, ms })` stores the event at once (it survives reloads and offline play) and sends it within ~1.5 s; `ctx.events` is `null` while `HUB_URL` is unset, so call it as `ctx.events?.emit(...)`. Tests use a fake transport (`src/game-events.test.ts`).
+
+## Game events
+
+`src/game-events.ts` reports facts about play to a Stormwatch hub, which grants XP and items and can tie them to a Discord account. It is off: `HUB_URL` is `null`, so nothing is created, stored or sent. To turn it on:
+
+1. Add the hub client: `pnpm add @thunderclap-engine/stormwatch` (`"workspace:*"` inside the engine repo).
+2. Set `GAME_ID` to the id in your hub manifest and `HUB_URL` to the hub's base URL.
+3. Uncomment the `createStormwatch` import and the block in `connectEvents`, and delete the two lines it replaces.
+
+Rules: emit **facts, not rewards** (the hub decides what a fact earns). Name events `<game_id>.<event>` in past tense. Keep payloads small and flat (the hub refuses over 4 KiB). Changing a payload's shape bumps its entry in `VERSIONS`. A failed send is never shown to the player: the outbox retries. Grants come back with `mode` `'live'` (show them) or `'catchup'` (a backlog from offline play: show one summary, which `grantMessage` does). Signing in is optional and never a gate: a "Link Discord" button calls `sw.startDiscordSignIn()` (flush the save first: it leaves the page), and `completeSignIn()` at boot picks up the result. Show nothing for Stormwatch while `HUB_URL` is `null`. The engine's guide "Report game events and link Discord" (`docs/guide/game-events.md` in the engine repo) has the rest.
 
 ## Installable
 

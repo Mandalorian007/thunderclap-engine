@@ -4,8 +4,10 @@
  */
 import type { EngineCtx } from '@thunderclap-engine/engine';
 import type { Analytics } from '@thunderclap-engine/engine/analytics';
+import type { Events as GameEventsClient } from '@thunderclap-engine/engine/events';
 import type { Bindings } from '@thunderclap-engine/engine/input';
 import type { Events } from './analytics';
+import type { GameEvents } from './game-events';
 import type { Board } from './rules/board';
 import type { ProgressStore } from './save/schema';
 
@@ -40,6 +42,8 @@ export interface GameCtx extends EngineCtx<Action, ProgressStore, GameCtx> {
   readonly game: Game;
   /** The game's events (`level_start`, `level_complete`), or `null` when `COLLECT_URL` is unset. */
   readonly analytics: Analytics<Events> | null;
+  /** Facts for a rewards hub (`pairs.board_cleared`), or `null` while `HUB_URL` is unset. */
+  readonly events: GameEventsClient<GameEvents> | null;
   /** Deals a fresh board (new seed) and tells the HUD. */
   newGame(): void;
   /** The HUD re-reads the game state. Call after every move. */

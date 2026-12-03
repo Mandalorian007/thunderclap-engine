@@ -32,7 +32,20 @@ interface Events<E extends EventMap = EventMap> {
     flush(): Promise<void>;
     deadLetters(): readonly DeadLetter[];
     clearDeadLetters(): void;
+    stats(): EventsStats;
     dispose(): void;
+}
+
+## EventsBatchResult  (type-only)
+interface EventsBatchResult {
+    readonly at: number;
+    readonly mode: FlushMode;
+    readonly events: number;
+    readonly accepted: number;
+    readonly duplicate: number;
+    readonly rejected: number;
+    readonly grants: number;
+    readonly error?: string;
 }
 
 ## EventsOptions  (type-only)
@@ -74,6 +87,16 @@ interface EventsOptions<E extends EventMap = EventMap, G = unknown> {
 interface EventsReply<G = unknown> {
     readonly results: readonly EventResult[];
     readonly grants?: readonly G[];
+}
+
+## EventsStats  (type-only)
+interface EventsStats {
+    readonly pending: number;
+    readonly sending: boolean;
+    readonly failures: number;
+    readonly retryAt: number | null;
+    readonly last: EventsBatchResult | null;
+    readonly deadLetters: number;
 }
 
 ## EventsTransport  (type-only)
