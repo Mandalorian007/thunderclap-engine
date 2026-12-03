@@ -61,7 +61,7 @@ There is also a structural risk. Discord has said the desktop client will be reb
 - `localStorage` round-trip results, and whether values survive a relaunch and a full app restart
 - whether `document.featurePolicy`/`permissionsPolicy` allows WebGPU (if the browser exposes it)
 
-Run it once per client: Windows, macOS, Linux, browser, iOS, Android. The user or PM creates the probe application in the portal; this spike changed no settings. Then turn on only the platforms that pass, using Activities → Settings → Supported Platforms [D6].
+The probe page is `harness/discord-probe/` (in no package), and the user's steps are in [discord-probe-runbook.md](discord-probe-runbook.md). Run it once per client: Windows, macOS, Linux, browser, iOS, Android. The user or PM creates the probe application in the portal; this spike changed no settings. Then turn on only the platforms that pass, using Activities → Settings → Supported Platforms [D6].
 
 ## 3. Auth: SDK `authorize` → code → hub
 
