@@ -97,11 +97,24 @@ git push origin main v2.0.0-next.0
 
 `pnpm release` runs `pnpm test:e2e`, which on macOS includes the `webkit-ipad` project (Playwright WebKit on the iPad Pro 11 landscape profile; `playwright.config.ts` lists its specs in `WEBKIT_SPECS`). So every tag is cut with the subset green on WebKit, the engine's iPad target. Tests marked `test.fixme` for WebKit (CDP touch, which is Chromium-only, and the modal Tab trap, an engine bug in `src/ui/stack.ts`) are skipped there. CI runs the project only by hand (`e2e-webkit`, a non-blocking macOS job on `workflow_dispatch`).
 
+The full run is meant to be green on its own, so a tag never needs `--skip-checks` (E-044):
+
+- **Frame-rate checks run last and alone.** Each "holds above 20 fps" check is a test tagged `@perf`. The matrix rows skip it; `desktop-1280-perf` and `desktop-1920-perf` run those tests one at a time after every other row. If any matrix test fails, the perf rows don't run (the gate is red anyway). To run them by hand: `pnpm exec playwright test --project desktop-1280-perf --no-deps`.
+- **Workers stay at Playwright's default** (5 on a 10-core Mac). With the perf checks moved out, two consecutive full runs at that count were clean (0 failed, 3595 passed, 343 skipped; 26.8 and 29.2 min, the second with a Linux container running beside it).
+- **A test that compares two moments holds the clock** (the skin harness's `hold(t)`), rather than racing a live animation against a screenshot that can take most of a second on a loaded machine.
+- **A linked git worktree gets its own ports** (`e2e/ports.ts`), so a second checkout never reuses the first one's Vite server.
+
 ## The e2e job on GitHub (SwiftShader)
 
-The `e2e` job in `ci.yml` runs the Chromium matrix on GitHub's Linux runners, which have no GPU, so WebGPU comes from SwiftShader. As of 2026-11-26 it has not passed on any push. On SwiftShader the WebGPU device drops at random ("A valid external Instance reference no longer exists", then device lost), and the ~3,900 tests don't finish in 20 minutes on one worker. Reproduced locally in `mcr.microsoft.com/playwright:v1.64.1-noble`: even specs that pass on a Mac fail about 1 in 6 tests there. These are not engine bugs. The release gate is the full matrix that `pnpm release` runs on a Mac (Metal), plus `check` and `pack` in CI. Whether to make `e2e` manual-only or replace it with a smaller smoke set is still open (see docs/STATUS.md).
+GitHub's Linux runners have no GPU, so WebGPU comes from SwiftShader. Most render specs cannot pass there. Pixel readbacks come back blank (255,255,255) and shader compiles report "Instance dropped error in getCompilationInfo" on every run. Nothing changed that: one worker, `--enable-unsafe-swiftshader`, and Chromium's new headless mode all failed the same way. Measured in `mcr.microsoft.com/playwright:v1.64.1-noble` (4 CPUs, CI=true), the whole desktop-1280 row gave 167 passed and 282 failed, and the failures are deterministic, not load. These are not engine bugs; the Mac run is the render gate.
 
-To reproduce a Linux symptom locally (colima or Docker), copy the repo into the Playwright image, then run `npm i -g pnpm@<packageManager version> && pnpm install --frozen-lockfile && CI=true pnpm exec playwright test <spec> --project desktop-1280`.
+So the `e2e` job runs the **smoke suite** on every push and pull request: `pnpm test:e2e:smoke` (`E2E_SUITE=smoke`). It runs the specs in `SMOKE_SPECS` (`playwright.config.ts`), each of which passed every test on SwiftShader in that row measurement: boot (`smoke`), `host`, `lifecycle`, `client`, `net`, `save`, `surface`, `cull`, `i18n`, the UI specs (`ui`, `ui-fit`, `ui-spec`, `widgets`, `layout`), input (`input5`, `gestures`, `intents-quality`), `inventory`, `rays`, navigation (`nav`, `nav4`, `nav5`), audio (`audio4`, `music`) and animation (`anim4`, `ik`, `retarget`, `tween`). They run on three rows: `desktop-1280`, `phone-iphone` (touch) and `itch-iframe`. The suite uses 2 workers, no retries and no `@perf` rows.
+
+Evidence in the container: a measuring run (357 passed, 72 skipped, 0 failed, 3.0 min), then six runs of `pnpm test:e2e:smoke` exactly as CI runs it. Runs 1, 2, 4, 5 and 6 were clean (357 passed, 72 skipped, 0 failed, 2.9 to 3.1 min each; 4 to 6 were consecutive). Run 3 had one failure: in `smoke.spec.ts` on `phone-iphone`, the engine's full-screen message (`.engine-msg`, which after a good boot means the device-lost or crash screen) covered the canvas before the tap. It did not come back in 40 repeats of that test or in the next three runs, so it is most likely SwiftShader's random device loss, about once in 2,500 test runs. If it shows up in CI, the report's screenshot says which screen it was. A spec that starts failing there is a real regression, or a sign it reads pixels and belongs to the Mac gate; it is not retried.
+
+The full matrix on SwiftShader is `e2e-full`, run by hand (`workflow_dispatch`) and non-blocking, as a diagnostic.
+
+To reproduce a Linux symptom locally (colima or Docker), copy the repo into the Playwright image (colima mounts only `$HOME`), then run `npm i -g pnpm@<packageManager version> && pnpm install --frozen-lockfile && CI=true pnpm test:e2e:smoke` (or `CI=true pnpm exec playwright test <spec> --project desktop-1280`).
 
 ## Bumping a host package
 

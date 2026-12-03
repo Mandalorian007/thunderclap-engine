@@ -215,6 +215,7 @@
     "check:pack": "node scripts/pack-smoke.mjs",
     "bench": "node scripts/bench.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:smoke": "E2E_SUITE=smoke playwright test",
     "snap": "node scripts/snap.mjs --update",
     "snap:check": "node scripts/snap.mjs",
     "harness": "vite --config vite.harness.config.ts --host 127.0.0.1",
