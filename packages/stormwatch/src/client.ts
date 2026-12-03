@@ -3,8 +3,10 @@
  * the game id, the player identity and the stored session, and offers the web Discord sign-in
  * (`/v1/link/discord/start`, then `#sw_session` / `#sw_error` on the way back), the session
  * reads (`/v1/me`, `/v1/unlink`), the "sign in to claim" read (`/v1/players/{id}/pending`) and
- * the code link (`/v1/link/discord/code`) a future Discord Activity will use. Nothing is fetched
- * or navigated until the game calls a method.
+ * the code link (`/v1/link/discord/code`) a future Discord Activity will use, and the browser
+ * sign-in for desktop, store-app and installed-PWA builds (`/v1/link/discord/begin`, then
+ * `/v1/link/claim`; browser-signin.ts). Nothing is fetched, opened or navigated until the game
+ * calls a method.
  */
 
 import {
@@ -14,6 +16,14 @@ import {
 } from '@thunderclap-engine/engine/events';
 import { defaultHost, type Host } from '@thunderclap-engine/engine/host';
 import type { StorageLike } from '@thunderclap-engine/engine/save';
+import {
+  type BrowserSignIn,
+  browserSignIn,
+  type ClaimAnswer,
+  type PendingBrowserSignIn,
+  readPending,
+  type SignInMethod,
+} from './browser-signin';
 import {
   errorBody,
   type FetchLike,
@@ -30,6 +40,10 @@ import type { Grant, StormwatchAccount, StormwatchMe, StormwatchSession } from '
 export interface StormwatchPage {
   readonly location: Pick<Location, 'href' | 'hash' | 'assign'>;
   readonly history: Pick<History, 'replaceState' | 'state'>;
+  /** For `signInMethod`: `(display-mode: standalone)` means an installed PWA. */
+  readonly matchMedia?: (query: string) => { readonly matches: boolean };
+  /** For `signInMethod`: iOS Safari's `navigator.standalone` (read when present). */
+  readonly navigator?: object;
 }
 
 export interface StormwatchOptions {
@@ -41,7 +55,13 @@ export interface StormwatchOptions {
   identity?: PlayerIdentity;
   /** Where the session is kept. Default: `(host ?? defaultHost()).storage.open()`. */
   storage?: StorageLike | null;
-  host?: Pick<Host, 'storage'>;
+  /**
+   * The game's host. Its `storage` keeps the session; the browser sign-in opens the system
+   * browser with its `openExternal`, checks again on its `lifecycle` coming back `active`, and
+   * `signInMethod` reads its `kind`. Default `defaultHost()`; a host without `openExternal`
+   * falls back to the default host's.
+   */
+  host?: Pick<Host, 'storage'> & Partial<Pick<Host, 'kind' | 'openExternal' | 'lifecycle'>>;
   /** Storage key prefix, as the events client's. Default `thunderclap`. */
   namespace?: string;
   /** Default: the page's `fetch`. */
@@ -50,6 +70,8 @@ export interface StormwatchOptions {
   page?: StormwatchPage;
   /** Wall clock, ms (session expiry). Default `Date.now`. */
   clock?: () => number;
+  /** How often a browser sign-in asks the hub, ms. Default 2000. */
+  pollMs?: number;
 }
 
 /** What `completeSignIn` found in the URL. */
@@ -92,6 +114,26 @@ export interface Stormwatch {
     code: string,
     redirectUri?: string,
   ): Promise<{ session: StormwatchSession; account: StormwatchAccount }>;
+  /**
+   * Which sign-in this page can use: `browser` in the Electron shell or a Capacitor app (by the
+   * host's `kind`), on a page that is not `http(s)`, or in an installed PWA (display-mode
+   * standalone, where a redirect would come back in the system browser, not the app);
+   * `redirect` otherwise.
+   */
+  signInMethod(): SignInMethod;
+  /**
+   * `POST /v1/link/discord/begin`: starts a browser sign-in and returns it, without opening
+   * anything. Then `open(activation)` from the tap and `wait()` for the session. Throws
+   * `StormwatchError` when the hub refuses (`bad_player_key`, `rate_limited`, ...). The pending
+   * sign-in is kept in storage so `resumeBrowserSignIn` can pick it up after a restart.
+   */
+  beginBrowserSignIn(): Promise<BrowserSignIn>;
+  /**
+   * The browser sign-in this device began and has not finished, if it is still live: call at
+   * boot and `wait()` on it (a phone may stop the app while the player is in the browser).
+   * Null when there is none.
+   */
+  resumeBrowserSignIn(): BrowserSignIn | null;
 }
 
 export interface DiscordSignInOptions {
@@ -165,6 +207,14 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     opts.storage !== undefined ? opts.storage : (opts.host ?? defaultHost()).storage.open();
   const identity = opts.identity ?? loadPlayerIdentity({ storage, namespace: ns });
   const sessionKey = `${ns}:stormwatch:session`;
+  const pendingKey = `${ns}:stormwatch:browser-signin`;
+  // Resolved lazily: a test or a worker may have no window until a host method is needed.
+  let lazyHost: StormwatchOptions['host'] | undefined = opts.host;
+  const host = (): NonNullable<StormwatchOptions['host']> => {
+    lazyHost ??= defaultHost();
+    return lazyHost;
+  };
+  const pollMs = opts.pollMs ?? 2000;
   const page = (): StormwatchPage => {
     if (opts.page) return opts.page;
     if (typeof window === 'undefined') throw new Error('stormwatch: no window; pass `page`');
@@ -184,6 +234,24 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     try {
       if (token === null) storage?.removeItem(sessionKey);
       else storage?.setItem(sessionKey, token);
+    } catch {
+      /* kept in memory for this page */
+    }
+  };
+
+  let memoryPending: string | null = null;
+  const readStored = (key: string, fallback: string | null): string | null => {
+    try {
+      return storage ? storage.getItem(key) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const writePending = (p: PendingBrowserSignIn | null) => {
+    memoryPending = p ? JSON.stringify(p) : null;
+    try {
+      if (p === null) storage?.removeItem(pendingKey);
+      else storage?.setItem(pendingKey, memoryPending as string);
     } catch {
       /* kept in memory for this page */
     }
@@ -239,6 +307,69 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       identity,
       returnTo: returnTo ?? page().location.href.replace(/#.*$/, ''),
     });
+
+  const claim = async (secret: string): Promise<ClaimAnswer> => {
+    const { status, body } = await request(
+      'POST',
+      '/v1/link/claim',
+      {},
+      { player_id: identity.playerId, player_key: identity.playerKey, claim: secret },
+    );
+    const b = body as { status?: unknown; session?: unknown; account?: StormwatchAccount };
+    if (status === 202 || b?.status === 'pending') return { status: 'pending' };
+    const session = typeof b?.session === 'string' ? readSessionToken(b.session) : null;
+    if (b?.status !== 'linked' || !session || !b.account) {
+      throw new StormwatchError('stormwatch: malformed /v1/link/claim reply', status, 'bad_reply');
+    }
+    // As in completeSignIn: only ever adopt a session for this device's player.
+    if (session.playerId !== identity.playerId) {
+      throw new StormwatchError(
+        'stormwatch: session is for another player',
+        status,
+        'wrong_player',
+      );
+    }
+    return { status: 'linked', session, account: b.account };
+  };
+
+  const track = (pending: PendingBrowserSignIn): BrowserSignIn =>
+    browserSignIn({
+      pending,
+      claim,
+      openExternal: (url, o) => (host().openExternal ?? defaultHost().openExternal)(url, o),
+      onSession: (s) => writeToken(s.token),
+      onDone: () => {
+        // Only forget the stored sign-in if it is still this one (a newer begin replaces it).
+        const now = readPending(readStored(pendingKey, memoryPending), 0);
+        if (!now || now.claim === pending.claim) writePending(null);
+      },
+      lifecycle: host().lifecycle,
+      clock,
+      pollMs,
+    });
+
+  const signInMethod = (): SignInMethod => {
+    const kind = opts.host
+      ? opts.host.kind
+      : typeof window === 'undefined'
+        ? undefined
+        : host().kind;
+    if (kind === 'electron' || kind === 'capacitor') return 'browser';
+    let p: StormwatchPage;
+    try {
+      p = page();
+    } catch {
+      return 'browser';
+    }
+    if (!/^https?:/i.test(p.location.href)) return 'browser';
+    try {
+      if (p.matchMedia?.('(display-mode: standalone)').matches) return 'browser';
+    } catch {
+      /* no media queries here */
+    }
+    const nav = p.navigator as { standalone?: unknown } | undefined;
+    return nav?.standalone === true ? 'browser' : 'redirect';
+  };
 
   return {
     hubUrl: hub,
@@ -332,6 +463,35 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       }
       writeToken(session.token);
       return { session, account: b.account };
+    },
+    signInMethod,
+    beginBrowserSignIn: async () => {
+      const { body } = await request(
+        'POST',
+        '/v1/link/discord/begin',
+        {},
+        { game_id: gameId, player_id: identity.playerId, player_key: identity.playerKey },
+      );
+      const b = body as { url?: unknown; claim?: unknown; expires_at?: unknown } | undefined;
+      if (
+        typeof b?.url !== 'string' ||
+        !/^https:\/\//i.test(b.url) ||
+        typeof b.claim !== 'string' ||
+        typeof b.expires_at !== 'number'
+      ) {
+        throw new StormwatchError(
+          'stormwatch: malformed /v1/link/discord/begin reply',
+          200,
+          'bad_reply',
+        );
+      }
+      const pending = { url: b.url, claim: b.claim, expiresAt: b.expires_at };
+      writePending(pending);
+      return track(pending);
+    },
+    resumeBrowserSignIn: () => {
+      const pending = readPending(readStored(pendingKey, memoryPending), clock());
+      return pending ? track(pending) : null;
     },
   };
 }

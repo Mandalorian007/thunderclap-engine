@@ -41,7 +41,40 @@ describe('readDesktopConfig', () => {
       renderer: 'dist',
       output: 'dist/desktop',
       prePackage: undefined,
+      connect: [],
     });
+  });
+
+  it('reads the connect list as exact https origins and refuses anything else', () => {
+    const c = readDesktopConfig({
+      thunderclap: {
+        desktop: {
+          connect: [
+            'https://hub.example.com',
+            'https://Hub.Example.com/',
+            'https://h.example:8443',
+          ],
+        },
+      },
+    });
+    expect(c.connect).toEqual(['https://hub.example.com', 'https://h.example:8443']);
+    for (const bad of [
+      'http://hub.example.com',
+      'https://hub.example.com/v1',
+      'https://u:p@hub.example.com',
+      'https://hub.example.com?x=1',
+      '*',
+      'https://*.example.com',
+      42,
+    ]) {
+      expect(
+        () => readDesktopConfig({ thunderclap: { desktop: { connect: [bad] } } }),
+        String(bad),
+      ).toThrow(/connect" entry/);
+    }
+    expect(() =>
+      readDesktopConfig({ thunderclap: { desktop: { connect: 'https://a.example' } } }),
+    ).toThrow(/must be an array/);
   });
 
   it('reads an optional prePackage command', () => {

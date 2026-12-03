@@ -144,6 +144,15 @@ iOS may terminate a backgrounded app at any time, so treat `background` as "the 
 write"; the host's lifecycle fires it from `appStateChange`, which arrives before the WebView is
 frozen.
 
+## Signing in through the system browser
+
+A Capacitor page (`capacitor://localhost` on iOS, `https://localhost` on Android) can't be a
+redirect target for a web sign-in. `@thunderclap-engine/stormwatch` sees `kind: 'capacitor'` and
+uses its browser sign-in: it opens the sign-in page with `openExternal` (pass the `Browser`
+plugin, or it falls back to `window.open`), and asks its server for the result while the sheet is
+up and when `lifecycle` turns `active` again. The app needs no URL scheme, deep link or listener.
+The Browser sheet stays open on the server's "go back to the game" page until the player closes it.
+
 ## Checks
 
 `pnpm check:host-capacitor` from the repo root (typecheck, Biome, Vitest), also run by `pnpm check`.

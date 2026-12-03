@@ -56,7 +56,8 @@ npm i -D @thunderclap-engine/host-electron electron electron-builder
     "desktop": {
       "productName": "My Game",
       "appId": "com.example.mygame",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "connect": ["https://hub.example.com"]
     }
   }
 }
@@ -72,6 +73,7 @@ npm i -D @thunderclap-engine/host-electron electron electron-builder
 | `renderer` | The built web app. Default: `dist` |
 | `output` | Where artefacts go. Default: `dist/desktop` |
 | `prePackage` | A shell command that `package` runs in the game's folder before it checks or stages anything, `--dry-run` included. Use it to generate files the package needs, such as an icon. A non-zero exit stops `package` with `prePackage "<command>" failed with exit code <n>`. Default: none |
+| `connect` | An array of exact `https://host[:port]` origins the page may `fetch` (E-044), such as a game-events hub; see *Security and network*. Anything else (a path, `http`, a wildcard) stops `dev` and `package` with an error. Default: none, and nothing leaves the machine |
 
 Unknown keys are an error, so a typo does not silently ship the default identity.
 
@@ -156,11 +158,12 @@ The versioning stays `engine/save`'s, unchanged. Moving existing saves would be 
 
 ## Security and network
 
-- **No network at runtime.** The session cancels every request that is not the page's own origin (`app://bundle`, or the local dev server and its HMR socket in `desktop:dev`), `data:`, `blob:` or `devtools:`. Every `app://` response also carries a CSP with `connect-src 'self'`, `script-src 'self'` and no inline script. Spellcheck is off, so no dictionaries are downloaded.
+- **No network at runtime, unless the game declares it.** The session cancels every request that is not the page's own origin (`app://bundle`, or the local dev server and its HMR socket in `desktop:dev`), `data:`, `blob:` or `devtools:`. Every `app://` response also carries a CSP with `connect-src 'self'`, `script-src 'self'` and no inline script. Spellcheck is off, so no dictionaries are downloaded.
+- **`connect`: the game's own servers (E-044).** `thunderclap.desktop.connect` lists exact `https://host[:port]` origins (no path, wildcard, `http` or `wss`) the page may `fetch`, for example a game-events hub. `thunderclap-desktop` validates the list, writes it into the packaged app's package.json (`thunderclap.connect`) and passes it to `desktop:dev` as `TC_CONNECT`; the shell checks it again at start-up (bad entries are dropped) and lets only `https` requests to those origins through, adding them to `connect-src`. Default: none. Navigation, new windows and scripts from those origins stay refused. A sign-in opens in the system browser through `openExternal`, not in the app.
 - **Local files only.** `app://bundle/<path>` serves files from `out/renderer` (inside the asar), with a path guard (`bundleFile`). Unknown routes fall back to `index.html`.
 - **No new windows, webviews, or navigation away.** A new-window request for a plain https URL from the page itself opens in the system browser through `shell.openExternal`, under the same rule as the bridge. That covers a `target="_blank"` link, such as the engine's link widget on a click or Enter. Every other new-window request is refused. Permission prompts are denied, except HTML fullscreen.
 - **DevTools only when unpackaged.** On macOS the app has a minimal menu (app, edit, window). Elsewhere there is no menu bar.
-- `TC_RENDERER_URL`, `TC_RENDERER_DIR`, `TC_USER_DATA` and `TC_GPU_SWITCHES` are honoured only when unpackaged.
+- `TC_RENDERER_URL`, `TC_RENDERER_DIR`, `TC_USER_DATA`, `TC_GPU_SWITCHES` and `TC_CONNECT` are honoured only when unpackaged.
 
 ## Scripts
 

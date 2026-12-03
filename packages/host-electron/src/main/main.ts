@@ -3,7 +3,8 @@
  * - turns WebGPU on explicitly (switches.ts) before the app is ready;
  * - serves the renderer bundle from `app://bundle/` (a fixed, secure origin, so `localStorage`
  *   saves stay put), or the local Vite dev server when `TC_RENDERER_URL` is set (unpackaged);
- * - cancels every request that would leave the machine, denies new windows, navigation away,
+ * - cancels every request that would leave the machine, except `https` to the origins the game
+ *   declares in `thunderclap.desktop.connect` (E-044); denies new windows, navigation away,
  *   webviews and permission prompts;
  * - answers the preload bridge (src/bridge.ts) after checking who called and with what.
  *
@@ -12,7 +13,10 @@
  * - `TC_RENDERER_DIR`: serve this directory instead of `out/renderer`.
  * - `TC_USER_DATA`: use this `userData` directory (tests isolate saves with it).
  * - `TC_GPU_SWITCHES`: replace the WebGPU switches (e.g. SwiftShader on a headless runner).
+ * - `TC_CONNECT`: the connect origins, comma-separated (`thunderclap-desktop dev` passes the
+ *   game's list; a packaged build reads it from its own package.json).
  */
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +38,8 @@ import {
   APP_ORIGIN,
   APP_SCHEME,
   bundleFile,
-  CSP,
+  connectList,
+  cspFor,
   localDevUrl,
   mimeType,
   navigationAllowed,
@@ -50,6 +55,20 @@ const env = (name: string): string | undefined => (unpackaged ? process.env[name
 const devUrl = localDevUrl(env('TC_RENDERER_URL'));
 const rendererDir = env('TC_RENDERER_DIR') ?? join(here, 'renderer');
 const startUrl = devUrl ? devUrl.href : `${APP_ORIGIN}/`;
+
+/** The `https` origins the page may fetch (E-044): `TC_CONNECT` unpackaged, else the app's package.json. */
+function readConnect(): string[] {
+  const fromEnv = env('TC_CONNECT');
+  if (fromEnv !== undefined) return connectList(fromEnv);
+  try {
+    const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8'));
+    return connectList(pkg?.thunderclap?.connect);
+  } catch {
+    return [];
+  }
+}
+const connect = readConnect();
+const csp = cspFor(connect);
 
 // WebGPU on, explicitly (README.md "WebGPU switches").
 const gpuOverride = env('TC_GPU_SWITCHES');
@@ -120,7 +139,7 @@ function start(): void {
       return new Response(body, {
         headers: {
           'content-type': mimeType(file),
-          'content-security-policy': CSP,
+          'content-security-policy': csp,
           'x-content-type-options': 'nosniff',
         },
       });
@@ -129,9 +148,10 @@ function start(): void {
     }
   });
 
-  // Nothing leaves the machine: only the page's own origin (or the local dev server).
+  // Nothing leaves the machine: only the page's own origin (or the local dev server), and the
+  // game's declared connect origins.
   ses.webRequest.onBeforeRequest((details, done) => {
-    done({ cancel: !requestAllowed(details.url, devUrl) });
+    done({ cancel: !requestAllowed(details.url, devUrl, connect) });
   });
   // No permission prompts. Clipboard and fullscreen go through the bridge; HTML fullscreen
   // stays allowed so an engine element's own request still works.

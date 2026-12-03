@@ -97,6 +97,8 @@ async function dev() {
   }
   const electronBin = /** @type {string} */ (requireFromGame(fromGame('electron', 'dev')));
   const env = { ...process.env };
+  if (config.connect.length) env.TC_CONNECT = config.connect.join(',');
+  else delete env.TC_CONNECT;
   /** @type {import('vite').ViteDevServer | null} */
   let server = null;
   let url = value('--url');
@@ -163,6 +165,8 @@ function stageApp(pkg, config, renderer, output, stage) {
     type: 'module',
     main: 'out/main.mjs',
   };
+  // The shell reads this at run time: the origins the page may fetch (E-044).
+  if (config.connect.length) manifest.thunderclap = { connect: config.connect };
   for (const k of ['author', 'license', 'homepage']) if (pkg[k]) manifest[k] = pkg[k];
   writeFileSync(join(stage, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 }

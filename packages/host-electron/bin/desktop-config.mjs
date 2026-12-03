@@ -12,6 +12,7 @@ export const DESKTOP_KEYS = /** @type {const} */ ([
   'renderer',
   'output',
   'prePackage',
+  'connect',
 ]);
 
 /**
@@ -24,7 +25,28 @@ export const DESKTOP_KEYS = /** @type {const} */ ([
  * @property {string} renderer The built web app to package, relative to the game's folder (default `dist`).
  * @property {string} output Where installers go, relative to the game's folder (default `dist/desktop`).
  * @property {string} [prePackage] A shell command `thunderclap-desktop package` runs in the game's folder before staging (also with `--dry-run`); a non-zero exit fails packaging.
+ * @property {string[]} connect Exact `https://host[:port]` origins the page may `fetch` (E-044), for example a game-events hub. Default none: nothing leaves the machine.
  */
+
+/**
+ * The origin of an exact `https://host[:port]` (a trailing `/` allowed), else null. Mirrors
+ * `connectOrigin` in src/main/policy.ts, which checks the list again at run time.
+ * @param {unknown} entry
+ */
+export function connectOrigin(entry) {
+  if (typeof entry !== 'string' || /\s/.test(entry) || !/^https:\/\//i.test(entry)) return null;
+  let u;
+  try {
+    u = new URL(entry);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null;
+  if ((u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) return null;
+  if (!/^([a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/.test(u.hostname)) return null;
+  if (entry.replace(/\/$/, '').toLowerCase() !== u.origin.toLowerCase()) return null;
+  return u.origin;
+}
 
 /**
  * Reads and checks the `thunderclap.desktop` field of a game's package.json.
@@ -44,11 +66,30 @@ export function readDesktopConfig(pkg, opts = {}) {
         `package.json "thunderclap.desktop" has an unknown key "${k}" (known: ${DESKTOP_KEYS.join(', ')})`,
       );
     }
+    if (k === 'connect') continue;
     if (typeof raw[k] !== 'string' || raw[k] === '') {
       throw new Error(`package.json "thunderclap.desktop.${k}" must be a non-empty string`);
     }
   }
   const str = (/** @type {string} */ k) => /** @type {string | undefined} */ (raw[k]);
+  /** @type {string[]} */
+  const connect = [];
+  if (raw.connect !== undefined) {
+    if (!Array.isArray(raw.connect)) {
+      throw new Error(
+        'package.json "thunderclap.desktop.connect" must be an array of https origins',
+      );
+    }
+    for (const entry of raw.connect) {
+      const o = connectOrigin(entry);
+      if (!o) {
+        throw new Error(
+          `package.json "thunderclap.desktop.connect" entry ${JSON.stringify(entry)} must be an exact https origin such as "https://hub.example.com" (no path)`,
+        );
+      }
+      if (!connect.includes(o)) connect.push(o);
+    }
+  }
   if (opts.requireIdentity) {
     const missing = ['productName', 'appId'].filter((k) => !str(k));
     if (missing.length) {
@@ -67,6 +108,7 @@ export function readDesktopConfig(pkg, opts = {}) {
     renderer: str('renderer') ?? 'dist',
     output: str('output') ?? 'dist/desktop',
     prePackage: str('prePackage'),
+    connect,
   };
 }
 

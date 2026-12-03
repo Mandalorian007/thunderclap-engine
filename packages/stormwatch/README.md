@@ -39,6 +39,9 @@ events.emit('mygame.run_completed', { level: 3 });
 if (!sw.getSession()) sw.startDiscordSignIn();
 ```
 
+On the desktop shell, a Capacitor app or an installed PWA the redirect can't come back, so ask
+`signInMethod()` first and use the browser sign-in there (see below).
+
 ## Layout
 
 | Path | What it is |
@@ -70,8 +73,9 @@ A trailing slash is dropped.
 `createStormwatch(opts: StormwatchOptions): Stormwatch`. Options: `hubUrl`, `gameId`, and
 optionally `identity` (default `loadPlayerIdentity` on the same storage and namespace, so it is the
 events client's player), `storage` or `host` (default `defaultHost().storage`), `namespace`
-(`thunderclap`), `fetch`, `page` (a `StormwatchPage`: `location` and `history`, default `window`)
-and `clock`.
+(`thunderclap`), `fetch`, `page` (a `StormwatchPage`: `location` and `history`, and optionally
+`matchMedia` and `navigator`; default `window`), `clock` and `pollMs` (browser sign-in, default
+2000). `host` also lends the browser sign-in its `openExternal`, `lifecycle` and `kind`.
 
 | Member | What it does |
 | --- | --- |
@@ -85,6 +89,9 @@ and `clock`.
 | `me()` | `GET /v1/me` as a `StormwatchMe` (`account`, `member`, `wardrobe`, `xp?`, `level?`, `game_xp?`); null when signed out; a 401 forgets the session and answers null |
 | `pending()` | `GET /v1/players/{player_id}/pending` with `X-Player-Key`: the unclaimed `Grant`s ("sign in to claim") |
 | `linkWithCode(code, redirectUri?)` | `POST /v1/link/discord/code` for a flow that already holds a Discord code (a future Activity); stores the session and returns it with the `StormwatchAccount` |
+| `signInMethod()` | `'browser'` on the Electron shell or Capacitor (host `kind`), a page that is not http(s), or an installed PWA (display-mode standalone, iOS `navigator.standalone`); `'redirect'` otherwise |
+| `beginBrowserSignIn()` | `POST /v1/link/discord/begin`; returns a `BrowserSignIn` without opening anything (below) |
+| `resumeBrowserSignIn()` | the browser sign-in this device began and has not finished, or null; call at boot and `wait()` |
 
 The calls other than the transport throw `StormwatchError` (`status`, `code`) when the hub refuses;
 `status` 0 with `code` `unreachable` means no answer. `discordSignInUrl(opts: DiscordSignInOptions)`
@@ -94,9 +101,61 @@ signature, which is the hub's job.
 
 The session is stored at `<namespace>:stormwatch:session`. With no storage it lasts for the page.
 
+### Browser sign-in (desktop, store apps, installed PWAs)
+
+The redirect needs the game's page to be an `https` origin in its hub manifest and to be where the
+browser comes back. That is not true in the Electron shell (`app://bundle`), a Capacitor app, or an
+installed PWA (the redirect would finish in a browser tab, which on iOS does not even share storage
+with the app). There the game opens Discord in the system browser and asks the hub for the outcome:
+
+<!-- snippet:check -->
+```ts
+import { createStormwatch } from '@thunderclap-engine/stormwatch';
+
+const sw = createStormwatch({ hubUrl: 'https://hub.example', gameId: 'mygame' });
+
+// At boot: pick up a sign-in the OS interrupted (the app was stopped while the browser was up).
+sw.resumeBrowserSignIn()?.wait().then((r) => console.log('sign-in:', r.status));
+
+async function onSignInButton(): Promise<void> {
+  if (sw.signInMethod() === 'redirect') return sw.startDiscordSignIn();
+  const signIn = await sw.beginBrowserSignIn(); // throws StormwatchError if the hub refuses
+  // A web page (installed PWA) may block an open that is not inside the tap; show the link then.
+  if (signIn.open('pointer') === 'blocked') console.log('Open this link to sign in:', signIn.url);
+  const r = await signIn.wait();
+  if (r.status === 'signed-in') console.log('signed in as', r.session.accountId);
+  else if (r.status === 'error' && r.error !== 'access_denied') console.warn(r.error);
+}
+void onSignInButton;
+```
+
+`BrowserSignIn` has `url` (the hub's `go` page, which sends the browser on to Discord; no player
+key, claim or token in it),
+`expiresAt`, `open(activation)` (the host's `openExternal`, then starts waiting), `wait()` (one
+promise for the outcome: `signed-in` with the stored session, or `error` with the hub's code such
+as `access_denied` when the player cancelled, `state_expired`, `bad_state` (finished in another
+browser), `already_linked`, `bad_player_key`, plus `wrong_player`, `cancelled` and `expired`), `check()` (ask now) and `cancel()`. While waiting, the client asks
+`POST /v1/link/claim` every `pollMs` and again when the host's lifecycle turns `active` (the player
+came back from the browser), backing off up to 30 s on 429, 5xx or no answer. The hub keeps a begun
+sign-in 10 minutes.
+
+How it is safe: the hub returns a random claim secret only to the app (in the begin reply) and
+stores only its hash; the browser carries the hub's OAuth `state`, which is useless without the
+secret and the player key. The `go` page works once and binds the sign-in to the browser that opens
+it (a cookie, as the web flow's `start` sets), so a Discord link someone else opened can't finish it.
+The claim works once and is bound to the player id; a wrong player key does not use it up, and a
+session for another player is refused (`wrong_player`). The pending sign-in is stored at `<namespace>:stormwatch:browser-signin` until
+it finishes.
+
+Each build's page origin must be allowed by the hub for CORS (`app://bundle`, `capacitor://localhost`
+and `https://localhost` are, for every game), and the Electron shell must be told it may reach the
+hub: `thunderclap.desktop.connect` in the game's package.json (host-electron README).
+
 ## Secrets
 
-`player_key` goes only to the hub's link and pending endpoints, never in an event. The session
+`player_key` goes only to the hub's link, claim and pending endpoints, never in an event or a
+browser URL other than the web redirect's own start link. The browser sign-in's claim secret goes
+only to `POST /v1/link/claim`. The session
 token goes only in `Authorization`. Neither is logged. A game should call `completeSignIn()` early,
 before analytics or error reporting read `location.href`, so the token leaves the address bar
 first.

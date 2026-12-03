@@ -5,6 +5,8 @@ import {
   APP_ORIGIN,
   bundleFile,
   CSP,
+  connectList,
+  cspFor,
   localDevUrl,
   mimeType,
   navigationAllowed,
@@ -153,5 +155,35 @@ describe('WebGPU switches', () => {
       ['use-angle', 'x'],
     ]);
     expect(parseSwitches('')).toEqual([]);
+  });
+});
+
+describe('connect list (E-044)', () => {
+  const hub = ['https://hub.example.com'];
+  it('keeps exact https origins and drops the rest, so a bad list fails closed', () => {
+    expect(
+      connectList(['https://hub.example.com/', 'http://x.example', 'https://a.example/p', 7]),
+    ).toEqual(hub);
+    expect(connectList(' https://hub.example.com , https://b.example:8443')).toEqual([
+      'https://hub.example.com',
+      'https://b.example:8443',
+    ]);
+    expect(connectList(undefined)).toEqual([]);
+    expect(connectList({ a: 1 })).toEqual([]);
+  });
+  it('lets https requests reach a declared origin and nothing else', () => {
+    expect(requestAllowed('https://hub.example.com/v1/events', null, hub)).toBe(true);
+    expect(requestAllowed('https://hub.example.com:444/v1/events', null, hub)).toBe(false);
+    expect(requestAllowed('http://hub.example.com/v1/events', null, hub)).toBe(false);
+    expect(requestAllowed('wss://hub.example.com/', null, hub)).toBe(false);
+    expect(requestAllowed('https://evil.example/', null, hub)).toBe(false);
+    expect(requestAllowed('https://hub.example.com/', null)).toBe(false);
+  });
+  it('adds the declared origins to connect-src only', () => {
+    expect(cspFor()).toBe(CSP);
+    const csp = cspFor(hub);
+    expect(csp).toContain("connect-src 'self' https://hub.example.com;");
+    expect(csp).toContain("default-src 'self';");
+    expect(csp).toContain("script-src 'self';");
   });
 });
