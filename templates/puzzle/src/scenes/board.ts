@@ -7,7 +7,8 @@
  *   `DrawParams`; nothing is allocated per frame.
  * - The camera (`ctx.camera`, `Camera.ortho2d` in design px) is fitted to the board inside the
  *   space the HUD leaves (`ctx.ui.layout.freeRect`, through `camera.fitFreeRect`), on enter and
- *   on every re-layout. A win emits `level_complete` through `ctx.analytics`.
+ *   on every re-layout. A win emits `level_complete` through `ctx.analytics` and
+ *   `pairs.board_cleared` through `ctx.events` (each null until configured).
  */
 import { createScheduler, type Scene, type TimerHandle } from '@thunderclap-engine/engine/core';
 import {
@@ -136,6 +137,11 @@ export function createBoardScene(ctx: GameCtx): Scene<GameCtx, Frame> {
         level: `${next.cols}x${next.rows}`,
         ms: Date.now() - g.dealtAt,
         moves: next.moves,
+      });
+      ctx.events?.emit('pairs.board_cleared', {
+        size: `${next.cols}x${next.rows}`,
+        moves: next.moves,
+        ms: Date.now() - g.dealtAt,
       });
     }
     ctx.refreshHud();
