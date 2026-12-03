@@ -252,6 +252,24 @@ test('regions per form factor: in place, inside the safe area, no overlap, 44 px
   }
 });
 
+test('a game top bar of 48 px still draws 44 px taps on touch phones', async ({ page }) => {
+  const project = test.info().project;
+  test.skip(!project.use.hasTouch || !FORM[project.name]?.startsWith('phone'), 'touch phones');
+  await page.goto(`${HARNESS_URL}layout.html?toprow=48`);
+  await expect.poll(() => read(page).then((s) => s.ready)).toBe(true);
+  const top = await page.evaluate(() => {
+    const r = document.querySelector<HTMLElement>('.tc-region[data-region="top"]')!;
+    const cs = getComputedStyle(r);
+    return {
+      h: r.getBoundingClientRect().height,
+      padTop: cs.paddingTop,
+      clipped: r.scrollHeight > r.clientHeight,
+      menu: document.getElementById('w-menu')!.getBoundingClientRect().height,
+    };
+  });
+  expect(top).toEqual({ h: 48, padTop: '2px', clipped: false, menu: 44 });
+});
+
 test('turning a phone upright moves the widgets and back again', async ({ page }) => {
   const project = test.info().project.name;
   test.skip(!LANDSCAPE_PHONES.has(project), 'landscape phone rows');

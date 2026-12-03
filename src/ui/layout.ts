@@ -1165,6 +1165,21 @@ export function createLayout(overlay: LayoutHost, spec: LayoutSpec = {}): Layout
       // (the minimap) hold their own size here, and the track grows to them instead.
       el.toggleAttribute('data-content', form.bars?.[n as BarName]?.size === 'content');
       el.hidden = absent;
+      // A bar or rail tighter than a tap target plus its padding gives up padding across its
+      // axis (never below 0), so a `--tc-tap-min` control still fits: a 48 px phone top bar
+      // pads 2 px above and below a 44 px button. Roomy bars keep `pad` (`--tc-bar-pad` unset).
+      const across =
+        n === 'top' || n === 'bottom'
+          ? r?.height
+          : n === 'left' || n === 'right'
+            ? r?.width
+            : undefined;
+      const barPad =
+        across === undefined
+          ? form.pad
+          : Math.max(0, Math.min(form.pad, (across - form.tapMin) / 2));
+      if (barPad < form.pad) el.style.setProperty('--tc-bar-pad', `${barPad}px`);
+      else el.style.removeProperty('--tc-bar-pad');
       if (n === 'modal' && r) {
         Object.assign(el.style, {
           left: `${r.x}px`,
