@@ -7,12 +7,12 @@
 | `@thunderclap-engine/engine` | 2.1.0 (set by `pnpm release`) | — |
 | `@thunderclap-engine/stormwatch` | 0.1.0, first publish, **by hand** | `>=2.1.0 <3` |
 | `@thunderclap-engine/host-electron` | 0.4.0 (`thunderclap.desktop.connect`) | `^1.0.0 \|\| >=2.0.0-next.0 <3` |
-| `@thunderclap-engine/host-capacitor` | 0.2.0 (`closeExternal()` over `Browser.close`) | unchanged |
+| `@thunderclap-engine/host-capacitor` | 0.2.0 (`closeExternal()` over `Browser.close`, absent on Android; `platform` option) | unchanged |
 | `@thunderclap-engine/host-pwa` | 0.1.3 (README only) | unchanged |
 
 host-electron 0.4.0 is required: The Last Rune's `ws/stormwatch-real` depends on `@thunderclap-engine/host-electron` `^0.4.0`, and the `thunderclap.desktop.connect` allowlist landed after 0.3.1 was published. It goes out through the tag, like the engine.
 
-host-capacitor 0.2.0 is a minor bump for its new `closeExternal()` (test/native-signin-verify, merged at `26e3046`). It also goes out through the tag.
+host-capacitor 0.2.0 is a minor bump for its new `closeExternal()` (test/native-signin-verify, merged at `26e3046`); fix/android-signin-close then left it out on Android, where a Custom Tab cannot be closed, and added `CapacitorHostOptions.platform`, still within 0.2.0. It also goes out through the tag.
 
 Order: (1) merge, (2) stormwatch 0.1.0 by hand, (3) its trusted publisher, (4) `pnpm release 2.1.0 --tag`, (5) push. The push publishes engine 2.1.0, host-electron 0.4.0, host-capacitor and host-pwa.
 
