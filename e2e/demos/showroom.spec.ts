@@ -124,9 +124,14 @@ test('boots the showroom still: three draws, timing, a lit middle sphere, parked
 
   expectLit(await sample(page, s.probe), 'middle sphere (neutral)');
 
-  if (test.info().project.name.startsWith('desktop')) {
-    await expect.poll(async () => (await read(page)).fps, { timeout: 15_000 }).toBeGreaterThan(20);
-  }
+  expect(errors).toEqual([]);
+});
+
+// Frame rate is a `@perf` test: it runs on the serial `-perf` rows after the matrix
+// (playwright.config.ts), where no other browser shares the GPU.
+test('desktop: the still showroom runs above 20 fps', { tag: '@perf' }, async ({ page }) => {
+  await open(page);
+  await expect.poll(async () => (await read(page)).fps, { timeout: 15_000 }).toBeGreaterThan(20);
   expect(errors).toEqual([]);
 });
 

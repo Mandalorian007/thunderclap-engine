@@ -16,7 +16,7 @@ export interface HarnessSkinState {
   gpu: string;
   /** Frames presented. */
   frames: number;
-  /** Animation time in seconds (the loop's real time), as of the last frame. */
+  /** Animation time in seconds (the loop's real time, or the `hold` time), as of the last frame. */
   time: number;
   /**
    * The first tube's x sway, -1..1: `sin(2π · 0.125 Hz · time)`. Near 0 the tube stands
@@ -44,6 +44,12 @@ export interface HarnessSkinState {
 
 export interface HarnessSkinApi {
   state: HarnessSkinState;
+  /**
+   * Pose the tubes at animation time `t` (seconds) on every frame from now on, or follow the
+   * loop's real time again with `null`. e2e/skin.spec.ts holds a pose before a screenshot, so
+   * the pixels and the published probes are one pose however slow the screenshot is.
+   */
+  hold(t: number | null): void;
 }
 
 declare global {

@@ -55,9 +55,7 @@ test.describe('demo: dungeon', () => {
     test.skip(wrapper !== 'top', 'the demo runs as the page, not inside the itch wrapper');
   });
 
-  test('boots to a steady state: 60 bats, one draw call, no console errors, fps', async ({
-    page,
-  }, testInfo) => {
+  test('boots to a steady state: 60 bats, one draw call, no console errors', async ({ page }) => {
     const errors: string[] = [];
     await openDemo(page, errors);
     await expect.poll(() => readState(page).then((s) => s.frame)).toBeGreaterThan(60);
@@ -73,7 +71,16 @@ test.describe('demo: dungeon', () => {
     const meter = page.locator('#dungeon-health');
     await expect(meter).toHaveAttribute('role', 'meter');
     await expect(meter).toHaveAttribute('aria-valuemax', '10');
-    if (testInfo.project.name.startsWith('desktop')) expect(s.fps).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  // Frame rate is a `@perf` test: it runs on the serial `-perf` rows after the matrix
+  // (playwright.config.ts), where no other browser shares the GPU.
+  test('desktop: runs above 20 fps', { tag: '@perf' }, async ({ page }) => {
+    const errors: string[] = [];
+    await openDemo(page, errors);
+    await expect.poll(() => readState(page).then((s) => s.frame)).toBeGreaterThan(60);
+    await expect.poll(() => readState(page).then((s) => s.fps)).toBeGreaterThan(20);
     expect(errors).toEqual([]);
   });
 

@@ -49,7 +49,13 @@ const state: HarnessSkinState = {
   skin: { joints: 0, instances: 0, tubes: 0 },
   shadow: { enabled: false, size: 0 },
 };
-const api: HarnessSkinApi = { state };
+let held: number | null = null;
+const api: HarnessSkinApi = {
+  state,
+  hold(t) {
+    held = t;
+  },
+};
 window.__harnessSkin = api;
 
 // ------------------------------------------------------------------ geometry
@@ -374,7 +380,7 @@ async function main(): Promise<void> {
   const loop = new GameLoop({
     update() {},
     render(_alpha, time) {
-      const t = time.realTime;
+      const t = held ?? time.realTime;
       for (let i = 0; i < rigs.length; i++) {
         rigs[i]!.pose(t, i * 2.4);
         palette.set(i, rigs[i]!.matrices);

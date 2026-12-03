@@ -45,9 +45,7 @@ async function boot(page: Page): Promise<{ errors: string[]; state: ArenaDemoSta
 }
 
 test.describe('demo: arena', () => {
-  test('boots, draws the arena within the draw-call band, no console errors', async ({
-    page,
-  }, info) => {
+  test('boots, draws the arena within the draw-call band, no console errors', async ({ page }) => {
     const { errors } = await boot(page);
     await expect
       .poll(async () => parse(await readState(page)).frame, { timeout: 15_000 })
@@ -59,7 +57,19 @@ test.describe('demo: arena', () => {
     expect(s.triangles).toBeGreaterThan(100);
     expect(s.stats.instances).toBeGreaterThan(0);
     expect(s.gpuErrors).toBe(0);
-    if (info.project.name.startsWith('desktop')) expect(s.fps).toBeGreaterThan(MIN_FPS_DESKTOP);
+    expect(errors).toEqual([]);
+  });
+
+  // Frame rate is a `@perf` test: it runs on the serial `-perf` rows after the matrix
+  // (playwright.config.ts), where no other browser shares the GPU.
+  test('desktop: holds a playable frame rate', { tag: '@perf' }, async ({ page }) => {
+    const { errors } = await boot(page);
+    await expect
+      .poll(async () => parse(await readState(page)).frame, { timeout: 15_000 })
+      .toBeGreaterThan(30);
+    await expect
+      .poll(async () => parse(await readState(page)).fps, { timeout: 15_000 })
+      .toBeGreaterThan(MIN_FPS_DESKTOP);
     expect(errors).toEqual([]);
   });
 

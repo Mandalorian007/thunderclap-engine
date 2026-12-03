@@ -116,30 +116,86 @@ export const WEBKIT_SPECS = [
   'audio4',
 ];
 const webkitMatch = new RegExp(`(^|/)e2e/(${WEBKIT_SPECS.join('|')})\\.spec\\.ts$`);
+/**
+ * Frame-rate checks are tagged `@perf` and run on their own rows after everything else, one test
+ * at a time (`workers: 1`, `dependencies` on every other row). In the parallel matrix five
+ * browsers share one GPU, and a desktop demo dipping under 20 fps there measured the run, not
+ * the engine (E-045). The other rows skip `@perf`. `--project desktop-1280-perf --no-deps` runs
+ * them alone.
+ */
+const PERF = /@perf/;
+const PERF_ROWS = ['desktop-1280', 'desktop-1920'] as const;
+
+/**
+ * The SwiftShader smoke suite (`E2E_SUITE=smoke`, `pnpm test:e2e:smoke`): CI's `e2e` job (E-045).
+ * GitHub's Linux runners have no GPU, so WebGPU is SwiftShader. There, pixel readbacks come back
+ * blank and shader compiles report "Instance dropped" on every run, whatever the flags, so the
+ * render specs are not meaningful. These are the specs that passed, all of them, in the Playwright
+ * Linux container (docs/releasing.md has the evidence): boot, host, lifecycle, save, net, UI,
+ * layout, input, navigation, audio and animation. They run on one desktop row, one touch phone
+ * and the itch iframe, with no retries. The full matrix is the Mac release gate.
+ */
+export const SMOKE_SPECS = [
+  'smoke',
+  'host',
+  'lifecycle',
+  'client',
+  'net',
+  'save',
+  'surface',
+  'cull',
+  'i18n',
+  'ui',
+  'ui-fit',
+  'ui-spec',
+  'widgets',
+  'layout',
+  'input5',
+  'gestures',
+  'intents-quality',
+  'inventory',
+  'rays',
+  'nav',
+  'nav4',
+  'nav5',
+  'audio4',
+  'music',
+  'anim4',
+  'ik',
+  'retarget',
+  'tween',
+];
+const SMOKE_ROWS = ['desktop-1280', 'phone-iphone', 'itch-iframe'];
+const smoke = process.env.E2E_SUITE === 'smoke';
+const smokeMatch = new RegExp(`(^|/)e2e/(${SMOKE_SPECS.join('|')})\\.spec\\.ts$`);
+
 const webkitOn =
-  process.env.E2E_WEBKIT === '1' ||
-  (process.env.E2E_WEBKIT !== '0' && process.platform === 'darwin');
+  !smoke &&
+  (process.env.E2E_WEBKIT === '1' ||
+    (process.env.E2E_WEBKIT !== '0' && process.platform === 'darwin'));
 
 export default defineConfig<HarnessOptions>({
   testDir: 'e2e',
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
-  // In the Linux CI container WebGPU is SwiftShader (CPU), which sometimes loses the device ("A valid
-  // external Instance reference no longer exists"). Locally that was about 1 test in 3 with 5
-  // workers and about 1 in 8 with 1 worker. The whole matrix takes about a minute serially.
-  workers: isCI ? 1 : undefined,
+  // In the Linux CI container WebGPU is SwiftShader (CPU), where the render specs fail (blank
+  // readback, lost devices), so CI runs the smoke suite (SMOKE_SPECS). The Mac default is 5 workers.
+  // The smoke suite measured clean with 2 workers in the container (GitHub's runners have 4 vCPUs).
+  workers: smoke ? 2 : isCI ? 1 : undefined,
   forbidOnly: isCI,
-  retries: isCI ? 1 : 0,
+  // The smoke suite has no retries: on SwiftShader it is the specs that pass every time.
+  retries: isCI && !smoke ? 1 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [
-    ...MATRIX.map((m) => ({
+    ...MATRIX.filter((m) => !smoke || SMOKE_ROWS.includes(m.name)).map((m) => ({
       name: m.name,
-      ...(m.testMatch ? { testMatch: m.testMatch } : {}),
+      ...(smoke ? { testMatch: smokeMatch } : m.testMatch ? { testMatch: m.testMatch } : {}),
+      grepInvert: PERF,
       use: {
         browserName: 'chromium' as const,
         launchOptions: { args: webgpuArgs() },
@@ -155,6 +211,7 @@ export default defineConfig<HarnessOptions>({
           {
             name: 'webkit-ipad',
             testMatch: webkitMatch,
+            grepInvert: PERF,
             use: {
               ...devices['iPad Pro 11 landscape'],
               browserName: 'webkit' as const,
@@ -163,6 +220,30 @@ export default defineConfig<HarnessOptions>({
           },
         ]
       : []),
+    ...(smoke ? [] : PERF_ROWS).map((row, i) => {
+      const m = MATRIX.find((e) => e.name === row);
+      if (!m) throw new Error(`no matrix row ${row}`);
+      return {
+        name: `${row}-perf`,
+        grep: PERF,
+        workers: 1,
+        // After the whole matrix (and the previous perf row), so nothing else shares the GPU.
+        dependencies: [
+          ...MATRIX.map((e) => e.name),
+          ...(webkitOn ? ['webkit-ipad'] : []),
+          ...(i > 0 ? [`${PERF_ROWS[i - 1]}-perf`] : []),
+        ],
+        use: {
+          browserName: 'chromium' as const,
+          launchOptions: { args: webgpuArgs() },
+          viewport: { width: m.width, height: m.height },
+          isMobile: false,
+          hasTouch: false,
+          deviceScaleFactor: 1,
+          wrapper: 'top' as const,
+        },
+      };
+    }),
   ],
   webServer: [
     {
@@ -179,7 +260,7 @@ export default defineConfig<HarnessOptions>({
     },
     // One Vite dev server per template for e2e/templates.spec.ts (the template's own `pnpm dev`
     // on a fixed port): cheaper than a build and the same code path a developer runs.
-    ...(Object.keys(TEMPLATE_PORTS) as TemplateName[]).map((name) => ({
+    ...(smoke ? [] : (Object.keys(TEMPLATE_PORTS) as TemplateName[])).map((name) => ({
       command: `pnpm --filter @thunderclap-engine/template-${name} exec vite --port ${TEMPLATE_PORTS[name]} --strictPort --host 127.0.0.1`,
       url: templateUrl(name),
       reuseExistingServer: !isCI,

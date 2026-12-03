@@ -167,6 +167,15 @@ test.describe('demo: tactics', () => {
     // The whole map, overlays and units are one material; the particle drawable is the other call.
     expect(s.drawCalls).toBeLessThanOrEqual(2);
     expect(s.stats?.instances).toBeGreaterThan(MAP * MAP);
+    expect(errors).toEqual([]);
+  });
+
+  // Frame rate is a `@perf` test: it runs on the serial `-perf` rows after the matrix
+  // (playwright.config.ts), where no other browser shares the GPU.
+  test('desktop: runs above 20 fps', { tag: '@perf' }, async ({ page }) => {
+    const errors: string[] = [];
+    await openDemo(page, errors);
+    await expect.poll(() => readState(page).then((s) => s.frame)).toBeGreaterThan(30);
     // fps is a moving average: polled (E-017).
     await expect.poll(() => readState(page).then((s) => s.fps)).toBeGreaterThan(20);
     expect(errors).toEqual([]);

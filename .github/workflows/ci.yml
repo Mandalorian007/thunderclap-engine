@@ -1,4 +1,4 @@
-# Two jobs on every push and pull request: `check` (typecheck, lint, import boundaries, WGSL and bundle budgets, unit tests) and `e2e` (Playwright, Chromium; the webkit-ipad project runs on macOS only, so here by hand as `e2e-webkit`). No secrets are used or needed.
+# On every push and pull request: `check` (typecheck, lint, import boundaries, WGSL and bundle budgets, unit tests), `e2e` (the SwiftShader smoke suite, E-045), `pack` and the desktop builds. The full e2e matrix (`e2e-full`) and the webkit-ipad project (`e2e-webkit`) run here only by hand; the full matrix is the Mac release gate in `pnpm release`. No secrets are used or needed.
 name: CI
 
 on:
@@ -31,15 +31,42 @@ jobs:
       - run: pnpm check
 
   e2e:
-    # Engine platform e2e (D-041 addendum 2, a gate): the harness smoke on the viewport/device/iframe
-    # matrix in playwright.config.ts. Headless Chromium gets WebGPU from SwiftShader on Linux (the
-    # flags are in the config). GitHub sets CI=true, which means 1 worker, 1 retry and the HTML
-    # report. In last-rune the same suite ran in the Playwright container on arm64; if SwiftShader
-    # loses the WebGPU device here ("A valid external Instance reference no longer exists"), that
-    # is the fix to try.
+    # The SwiftShader smoke suite (E-045): `pnpm test:e2e:smoke` (E2E_SUITE=smoke in
+    # playwright.config.ts) runs the specs that pass every time on GitHub's GPU-less Linux runners
+    # (boot, host, save, net, UI, layout, input, navigation, audio, animation) on desktop-1280,
+    # phone-iphone and itch-iframe, with no retries. SwiftShader's pixel readback and shader compiles
+    # are not usable here, so the render specs run in the Mac release gate (docs/releasing.md).
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e:smoke
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  e2e-full:
+    # The full Chromium matrix on SwiftShader, by hand (workflow_dispatch) and non-blocking: most
+    # render specs fail there (blank pixel readback, "Instance dropped" compiles), so it is a
+    # diagnostic, not a gate. The real full run is `pnpm test:e2e` on a Mac in `pnpm release`.
+    name: e2e (full matrix, SwiftShader)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -53,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-full
           path: |
             playwright-report/
             test-results/

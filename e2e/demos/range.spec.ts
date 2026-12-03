@@ -174,7 +174,7 @@ test('touch: a tap fires', async ({ page }) => {
   expect(pageErrors()).toEqual([]);
 });
 
-test('desktop: runs above 20 fps', async () => {
+test('desktop: runs above 20 fps', { tag: '@perf' }, async () => {
   test.skip(!/^desktop-/.test(test.info().project.name), 'desktop rows only');
   await frames(40);
   await expect.poll(async () => (await read()).fps).toBeGreaterThan(20);
