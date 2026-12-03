@@ -321,6 +321,14 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     if (b?.status !== 'linked' || !session || !b.account) {
       throw new StormwatchError('stormwatch: malformed /v1/link/claim reply', status, 'bad_reply');
     }
+    // As in completeSignIn: only ever adopt a session for this device's player.
+    if (session.playerId !== identity.playerId) {
+      throw new StormwatchError(
+        'stormwatch: session is for another player',
+        status,
+        'wrong_player',
+      );
+    }
     return { status: 'linked', session, account: b.account };
   };
 

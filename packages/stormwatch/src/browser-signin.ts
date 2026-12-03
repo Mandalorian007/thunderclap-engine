@@ -4,7 +4,8 @@
  * the system browser instead of the app). The hub hands the app a Discord URL and a claim secret
  * (`POST /v1/link/discord/begin`); the app opens the URL in the system browser through
  * `Host.openExternal`, and asks `POST /v1/link/claim` with the secret and its player key until the
- * player has finished on Discord. The URL holds no player key, claim or token; the claim and the
+ * player has finished on Discord. The URL (the hub's `go` page, which binds the sign-in to the
+ * browser that opens it and sends it on to Discord) holds no player key, claim or token; the claim and the
  * key never leave the app. No platform API is needed beyond `openExternal`, and no listener: the
  * app polls, and checks again when it comes back to the front.
  */
@@ -21,8 +22,9 @@ export type SignInMethod = 'redirect' | 'browser';
 /** A browser sign-in in progress. */
 export interface BrowserSignIn {
   /**
-   * The Discord URL to open in the system browser. It holds no player key, claim or token, so a
-   * game may show it for copying when the open is `blocked`.
+   * The hub URL to open in the system browser (it sends the browser on to Discord). It holds no
+   * player key, claim or token, and works once, in the browser that opens it first; a game may
+   * show it for copying when the open is `blocked`.
    */
   readonly url: string;
   /** When the hub forgets this sign-in, unix ms. */
@@ -36,7 +38,8 @@ export interface BrowserSignIn {
   /**
    * Waits for the outcome (and starts asking the hub, if `open` has not): `signed-in` with the
    * stored session, or `error` with the hub's code (`access_denied` when the player cancelled,
-   * `state_expired`, `already_linked`, `bad_player_key`, ...), `cancelled` or `expired` (no
+   * `state_expired`, `bad_state` (finished in another browser), `already_linked`,
+   * `bad_player_key`, `wrong_player`, ...), `cancelled` or `expired` (no
    * answer from the hub before `expiresAt`). Every call returns the same promise.
    */
   wait(): Promise<SignInResult>;

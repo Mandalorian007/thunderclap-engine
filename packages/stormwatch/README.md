@@ -129,19 +129,22 @@ async function onSignInButton(): Promise<void> {
 void onSignInButton;
 ```
 
-`BrowserSignIn` has `url` (the Discord authorize URL: no player key, claim or token in it),
+`BrowserSignIn` has `url` (the hub's `go` page, which sends the browser on to Discord; no player
+key, claim or token in it),
 `expiresAt`, `open(activation)` (the host's `openExternal`, then starts waiting), `wait()` (one
 promise for the outcome: `signed-in` with the stored session, or `error` with the hub's code such
-as `access_denied` when the player cancelled, `state_expired`, `already_linked`, `bad_player_key`,
-plus `cancelled` and `expired`), `check()` (ask now) and `cancel()`. While waiting, the client asks
+as `access_denied` when the player cancelled, `state_expired`, `bad_state` (finished in another
+browser), `already_linked`, `bad_player_key`, plus `wrong_player`, `cancelled` and `expired`), `check()` (ask now) and `cancel()`. While waiting, the client asks
 `POST /v1/link/claim` every `pollMs` and again when the host's lifecycle turns `active` (the player
 came back from the browser), backing off up to 30 s on 429, 5xx or no answer. The hub keeps a begun
 sign-in 10 minutes.
 
 How it is safe: the hub returns a random claim secret only to the app (in the begin reply) and
 stores only its hash; the browser carries the hub's OAuth `state`, which is useless without the
-secret and the player key. The claim works once and is bound to the player id; a wrong player key
-does not use it up. The pending sign-in is stored at `<namespace>:stormwatch:browser-signin` until
+secret and the player key. The `go` page works once and binds the sign-in to the browser that opens
+it (a cookie, as the web flow's `start` sets), so a Discord link someone else opened can't finish it.
+The claim works once and is bound to the player id; a wrong player key does not use it up, and a
+session for another player is refused (`wrong_player`). The pending sign-in is stored at `<namespace>:stormwatch:browser-signin` until
 it finishes.
 
 Each build's page origin must be allowed by the hub for CORS (`app://bundle`, `capacitor://localhost`

@@ -6,7 +6,7 @@ import { createStormwatch, type FetchLike, type StormwatchPage } from './index';
 const HUB = 'https://hub.example';
 const identity = { playerId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', playerKey: 'k'.repeat(43) };
 const CLAIM = 'c'.repeat(43);
-const DISCORD = 'https://discord.com/oauth2/authorize?client_id=1&state=s';
+const DISCORD = 'https://hub.example/v1/link/discord/go?state=s';
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -263,6 +263,29 @@ describe('browser sign-in', () => {
     expect(await r).toMatchObject({ status: 'signed-in' });
     expect(opened).toEqual([]);
     expect(again.getSession()?.accountId).toBe('a1');
+  });
+
+  it('refuses a session for another player (wrong_player) and stores nothing', async () => {
+    const other = token({
+      acc: 'a1',
+      pid: '0190a1b2-0000-7e5f-8a9b-0c1d2e3f4a5b',
+      gid: 'g',
+      exp: 4_000_000_000_000,
+    });
+    const hub = fakeHub([() => json(200, { status: 'linked', session: other, account })]);
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage: null,
+      fetch: hub.fetch,
+      host: makeHost([]) as never,
+    });
+    const s = await sw.beginBrowserSignIn();
+    s.open('pointer');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await s.wait()).toEqual({ status: 'error', error: 'wrong_player' });
+    expect(sw.getSession()).toBeNull();
   });
 
   it('refuses a malformed begin reply and surfaces hub refusals', async () => {
