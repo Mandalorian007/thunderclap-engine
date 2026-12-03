@@ -556,11 +556,8 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       } else if (r.status === 'rejected') rejected.set(r.event_id, r.reason ?? 'rejected');
       else inBatch.add(r.event_id);
     }
-    deadLetter(
-      batch.filter((e) => rejected.has(e.event_id)),
-      (e) => rejected.get(e.event_id)!,
-    );
     const grants = Array.isArray(reply.grants) ? reply.grants : [];
+    // Before the callbacks, so a handler that reads stats() sees this batch.
     last = {
       at: clock(),
       mode,
@@ -570,6 +567,10 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       rejected: rejected.size,
       grants: grants.length,
     };
+    deadLetter(
+      batch.filter((e) => rejected.has(e.event_id)),
+      (e) => rejected.get(e.event_id)!,
+    );
     if (grants.length) call(opts.onGrants, grants, { mode, events: batch.length });
     if (inBatch.size) {
       // The backend answered for only some events: keep the rest and try later.

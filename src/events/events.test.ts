@@ -225,8 +225,12 @@ describe('events', () => {
 
   it('stats() reports the queue, the last batch, the backoff and dead letters', async () => {
     let script: (batch: readonly GameEvent[]) => EventResult[] = () => [];
+    let seenInReject: unknown = null;
     const { ev, timers, setHandler } = setup({
       handler: async (batch) => ({ results: script(batch), grants: ['xp'] }),
+      onReject: () => {
+        seenInReject = ev.stats().last;
+      },
     });
     expect(ev.stats()).toEqual({
       pending: 0,
@@ -256,6 +260,7 @@ describe('events', () => {
       grants: 1,
     });
     expect(s.last?.error).toBeUndefined();
+    expect(seenInReject).toEqual(s.last); // callbacks already see this batch
 
     setHandler(() =>
       Promise.reject(new EventsTransportError('busy', { retryable: true, code: 'busy' })),
