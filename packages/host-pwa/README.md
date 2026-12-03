@@ -109,7 +109,7 @@ plus `swUrl` (default `window.__tcPwa.sw`; with neither, nothing is registered) 
 | `onUpdateReady(fn)` | `fn()` when an update becomes ready; returns unsubscribe |
 | `offline` | `!navigator.onLine`, kept current from the `online` and `offline` events |
 | `onOffline(fn)` | `fn(offline)` on every change; returns unsubscribe |
-| `standalone` | `inStandalone()`: launched as an installed app |
+| `standalone` | `inStandalone()`: launched as an installed app. `@thunderclap-engine/stormwatch` signs in through the system browser there (its `signInMethod()`), because a redirect would come back in a browser tab, not the installed app |
 | `cacheStatus()` | `{ precached, runtime, bytes }` over the `tc-pwa-*` caches; zeros without `caches` |
 | `clearCache()` | Deletes the `tc-pwa-*` caches; saves are untouched |
 

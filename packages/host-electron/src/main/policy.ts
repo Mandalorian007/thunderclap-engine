@@ -87,24 +87,64 @@ export function mimeType(file: string): string {
 }
 
 /**
- * The Content-Security-Policy on every `app://` response. Same-origin only: no request can
- * leave the machine from the page, and no inline script runs. Inline styles are allowed
- * because engine widgets set them.
+ * The origin of an exact `https://host[:port]` entry (no path, query, hash or credentials;
+ * a trailing `/` is allowed), else null. Used for the game's `thunderclap.desktop.connect` list.
  */
-export const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "media-src 'self' data: blob:",
-  "connect-src 'self'",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join('; ');
+export function connectOrigin(entry: unknown): string | null {
+  if (typeof entry !== 'string' || /\s/.test(entry) || !/^https:\/\//i.test(entry)) return null;
+  let u: URL;
+  try {
+    u = new URL(entry);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null;
+  if ((u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) return null;
+  if (!/^([a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/.test(u.hostname)) return null;
+  if (entry.replace(/\/$/, '').toLowerCase() !== u.origin.toLowerCase()) return null;
+  return u.origin;
+}
+
+/**
+ * The game's connect list (E-044): the `https` origins the page may `fetch`, from the staged
+ * package.json (`thunderclap.connect`) or, unpackaged, `TC_CONNECT` (comma-separated). Invalid
+ * entries are dropped, so a bad list fails closed.
+ */
+export function connectList(raw: unknown): string[] {
+  const items = typeof raw === 'string' ? raw.split(',').map((x) => x.trim()) : raw;
+  if (!Array.isArray(items)) return [];
+  const out: string[] = [];
+  for (const it of items) {
+    const o = connectOrigin(it);
+    if (o && !out.includes(o)) out.push(o);
+  }
+  return out;
+}
+
+/**
+ * The Content-Security-Policy on every `app://` response. Same-origin only, plus the game's
+ * declared `connect` origins for `fetch` (E-044; none by default, so no request leaves the
+ * machine), and no inline script runs. Inline styles are allowed because engine widgets set them.
+ */
+export function cspFor(connect: readonly string[] = []): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' data: blob:",
+    ["connect-src 'self'", ...connect].join(' '),
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+/** The CSP with no connect origins. */
+export const CSP = cspFor();
 
 /**
  * The dev server URL from `TC_RENDERER_URL`, when it is http(s) on this machine
@@ -125,10 +165,14 @@ export function localDevUrl(url: string | undefined): URL | null {
 
 /**
  * Whether the renderer may make this request. Only the page's own origin (`app://bundle`, or
- * the local dev server and its HMR socket) and in-memory URLs; everything that would reach
- * the network is cancelled.
+ * the local dev server and its HMR socket), in-memory URLs and `https` requests to the game's
+ * declared `connect` origins (E-044); everything else that would reach the network is cancelled.
  */
-export function requestAllowed(url: string, dev: URL | null): boolean {
+export function requestAllowed(
+  url: string,
+  dev: URL | null,
+  connect: readonly string[] = [],
+): boolean {
   let u: URL;
   try {
     u = new URL(url);
@@ -142,8 +186,10 @@ export function requestAllowed(url: string, dev: URL | null): boolean {
     case 'blob:':
     case 'devtools:':
       return true;
-    case 'http:':
     case 'https:':
+      if (connect.includes(u.origin)) return true;
+      return !!dev && u.hostname === dev.hostname && u.port === dev.port;
+    case 'http:':
     case 'ws:':
     case 'wss:':
       return !!dev && u.hostname === dev.hostname && u.port === dev.port;
