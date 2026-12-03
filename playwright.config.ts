@@ -133,7 +133,8 @@ const PERF_ROWS = ['desktop-1280', 'desktop-1920'] as const;
  * render specs are not meaningful. These are the specs that passed, all of them, in the Playwright
  * Linux container (docs/releasing.md has the evidence): boot, host, lifecycle, save, net, UI,
  * layout, input, navigation, audio and animation. They run on one desktop row, one touch phone
- * and the itch iframe, with no retries. The full matrix is the Mac release gate.
+ * and the itch iframe. The one retry is only for SwiftShader dropping the WebGPU instance (the
+ * dawnInstanceDrop fixture); nothing else is retried. The full matrix is the Mac release gate.
  */
 export const SMOKE_SPECS = [
   'smoke',
@@ -184,8 +185,10 @@ export default defineConfig<HarnessOptions>({
   // The smoke suite measured clean with 2 workers in the container (GitHub's runners have 4 vCPUs).
   workers: smoke ? 2 : isCI ? 1 : undefined,
   forbidOnly: isCI,
-  // The smoke suite has no retries: on SwiftShader it is the specs that pass every time.
-  retries: isCI && !smoke ? 1 : 0,
+  // The smoke suite retries a failed test once, but the dawnInstanceDrop fixture (e2e/fixtures.ts)
+  // fails that retry at once unless the failed attempt saw SwiftShader drop the WebGPU instance.
+  // Every other smoke failure is a failure (E-045).
+  retries: isCI || smoke ? 1 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     trace: 'retain-on-failure',

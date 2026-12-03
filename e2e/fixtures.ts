@@ -3,6 +3,8 @@
  * the cross-origin iframe inside the itch-style wrapper. Specs read `window.__harness` through
  * `readHarness` and drive it the same way in both cases.
  */
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test as base, expect, type Frame, type Page } from '@playwright/test';
 import type { HarnessGameState } from '../harness/game-state';
 import type { HarnessState } from '../harness/state';
@@ -15,7 +17,19 @@ export interface HarnessOptions {
 
 interface HarnessFixtures {
   harness: Frame;
+  dawnInstanceDrop: undefined;
 }
+
+/**
+ * The console warning Chromium's Dawn prints when SwiftShader drops the WebGPU instance under the
+ * page. On GitHub's Linux runners the GPU process sometimes fails to allocate a WebGPU swap-chain
+ * shared image ("Unable to create shared image" in Chromium's log), loses its command buffer and
+ * takes the instance with it; the device is then lost ("unknown") and frames stop. It is an
+ * environment fault, not the engine's, and it is the only failure the smoke suite retries.
+ */
+export const DAWN_INSTANCE_DROP = 'A valid external Instance reference no longer exists';
+
+const smokeSuite = process.env.E2E_SUITE === 'smoke';
 
 /**
  * Opens the harness for `wrapper` and returns the frame it runs in. `query` goes on the wrapper
@@ -83,6 +97,36 @@ export async function harnessFrame(page: Page): Promise<Frame> {
 
 export const test = base.extend<HarnessFixtures & HarnessOptions>({
   wrapper: ['top', { option: true }],
+  // Smoke suite only (E-045): a failed test is retried once, and only when the failing attempt saw
+  // Dawn drop the WebGPU instance. A retry whose first attempt did not see that fails at once, so
+  // every other failure stays a failure. The retry shows as "flaky" in the report.
+  dawnInstanceDrop: [
+    async ({ context }, use, testInfo) => {
+      if (!smokeSuite) return use(undefined);
+      const markers = join(testInfo.project.outputDir, '.dawn-instance-drops');
+      const marker = (retry: number) =>
+        join(markers, `${testInfo.testId}-${testInfo.project.name}-${retry}`.replace(/\W/g, '_'));
+      if (testInfo.retry > 0 && !existsSync(marker(testInfo.retry - 1))) {
+        throw new Error(
+          'not retried: the failed attempt saw no Dawn instance drop, and the smoke suite retries only that SwiftShader fault (E-045)',
+        );
+      }
+      let dropped = false;
+      context.on('console', (msg) => {
+        if (msg.text().includes(DAWN_INSTANCE_DROP)) dropped = true;
+      });
+      await use(undefined);
+      if (dropped && testInfo.status !== testInfo.expectedStatus) {
+        testInfo.annotations.push({
+          type: 'dawn-instance-drop',
+          description: 'SwiftShader dropped the WebGPU instance during this attempt (E-045)',
+        });
+        mkdirSync(markers, { recursive: true });
+        writeFileSync(marker(testInfo.retry), '');
+      }
+    },
+    { auto: true },
+  ],
   harness: async ({ page, wrapper }, use) => {
     await use(await openHarness(page, wrapper));
   },

@@ -12,17 +12,23 @@ export function createShaderModule(
   label: string,
 ): GPUShaderModule {
   const module = device.createShaderModule({ code, label });
-  module.getCompilationInfo().then((info) => {
-    if (!info.messages.length) return;
-    const lines = code.split('\n');
-    for (const m of info.messages) {
-      const src = lines[m.lineNum - 1] ?? '';
-      const caret = `${' '.repeat(Math.max(0, m.linePos - 1))}^`;
-      const text = `[wgsl] ${label}:${m.lineNum}:${m.linePos} ${m.type}: ${m.message}\n    ${src}\n    ${caret}`;
-      if (m.type === 'error') reportGpuError(text);
-      else console.warn(text);
-    }
-  });
+  module.getCompilationInfo().then(
+    (info) => {
+      if (!info.messages.length) return;
+      const lines = code.split('\n');
+      for (const m of info.messages) {
+        const src = lines[m.lineNum - 1] ?? '';
+        const caret = `${' '.repeat(Math.max(0, m.linePos - 1))}^`;
+        const text = `[wgsl] ${label}:${m.lineNum}:${m.linePos} ${m.type}: ${m.message}\n    ${src}\n    ${caret}`;
+        if (m.type === 'error') reportGpuError(text);
+        else console.warn(text);
+      }
+    },
+    // The compile report is diagnostics only. It rejects when the device or its instance goes
+    // away while a compile is pending ("Instance dropped error in getCompilationInfo"); the
+    // device-lost path already reports that, so it must not become an unhandled rejection.
+    () => {},
+  );
   return module;
 }
 
