@@ -68,8 +68,10 @@ client's identity; `createStormwatch` does this for you.
 | any other status | `EventsTransportError`, not retryable, `code` the hub's `error` (or `http_<status>`): the batch is dead-lettered |
 | no answer (offline, CORS) | the `fetch` error as-is: retried with backoff |
 
-`hubUrl` may be relative (a proxy path such as `/.proxy/stormwatch` inside a Discord Activity).
-A trailing slash is dropped.
+`hubUrl` must be `https://`, or relative (a proxy path such as `/.proxy/stormwatch` inside a
+Discord Activity); any other absolute URL, and a scheme-relative `//host`, throws. A trailing slash
+is dropped. `allowLoopbackHttp: true` also accepts `http://` to `127.0.0.1`, `localhost` or
+`[::1]`, for tests and local development only.
 
 ## The client
 
@@ -77,8 +79,11 @@ A trailing slash is dropped.
 optionally `identity` (default `loadPlayerIdentity` on the same storage and namespace, so it is the
 events client's player), `storage` or `host` (default `defaultHost().storage`), `namespace`
 (`thunderclap`), `fetch`, `page` (a `StormwatchPage`: `location` and `history`, and optionally
-`matchMedia` and `navigator`; default `window`), `clock` and `pollMs` (browser sign-in, default
-2000). `host` also lends the browser sign-in its `openExternal`, `lifecycle` and `kind`.
+`matchMedia` and `navigator`; default `window`), `clock`, `pollMs` (browser sign-in, default
+2000) and `allowLoopbackHttp` (default false; tests and local development only: accept `http://`
+to this machine for the hub URL and the browser sign-in's `url`, which otherwise must be
+`https://`). `host` also lends the browser sign-in its `openExternal`, `closeExternal`,
+`lifecycle` and `kind`.
 
 | Member | What it does |
 | --- | --- |
@@ -140,7 +145,13 @@ as `access_denied` when the player cancelled, `state_expired`, `bad_state` (fini
 browser), `already_linked`, `bad_player_key`, plus `wrong_player`, `cancelled` and `expired`), `check()` (ask now) and `cancel()`. While waiting, the client asks
 `POST /v1/link/claim` every `pollMs` and again when the host's lifecycle turns `active` (the player
 came back from the browser), backing off up to 30 s on 429, 5xx or no answer. The hub keeps a begun
-sign-in 10 minutes.
+sign-in 10 minutes. After a successful claim the client calls the host's `closeExternal()` when it
+has one, which closes Capacitor's in-app Browser sheet on iOS; desktop and web leave the system
+browser to the player.
+
+Tested end to end twice: `src/signin.e2e.test.ts` runs the flow over a real socket against an
+in-process `node:http` hub (with `allowLoopbackHttp`), and host-electron's `e2e/hub.spec.ts` runs it
+in the built Electron shell against a local HTTPS stub hub, from `app://bundle`.
 
 How it is safe: the hub returns a random claim secret only to the app (in the begin reply) and
 stores only its hash; the browser carries the hub's OAuth `state`, which is useless without the

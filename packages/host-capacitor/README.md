@@ -61,6 +61,7 @@ host over the WebView's window by default) or to a no-op.
 | `kind` | `'capacitor'` | |
 | `requestFrame` / `cancelFrame`, `embed` | the WebView's `requestAnimationFrame`, via `base` | |
 | `openExternal(url)` | `Browser.open` (an in-app sheet; every activation opens, `invalid` for a bad URL) | `base.openExternal` (`window.open`) |
+| `closeExternal()` | `Browser.close` on the sheet `openExternal` opened (iOS and web; a no-op on Android, where the plugin can't close a Custom Tab) | absent (also absent when the plugin has no `close`) |
 | `copyText(text)` | `Clipboard.write` → `'copied'`, `'manual'` on a rejection | `base.copyText` |
 | `clipboardWriteAllowed()` | `true` | `base`'s answer |
 | `fullscreen` | `available()` and the `active` getter false, `toggle()` resolves false; `toggle({ lockLandscape: true })` calls `ScreenOrientation.lock({ orientation: 'landscape' })` | the same, without the lock |
@@ -151,7 +152,9 @@ redirect target for a web sign-in. `@thunderclap-engine/stormwatch` sees `kind: 
 uses its browser sign-in: it opens the sign-in page with `openExternal` (pass the `Browser`
 plugin, or it falls back to `window.open`), and asks its server for the result while the sheet is
 up and when `lifecycle` turns `active` again. The app needs no URL scheme, deep link or listener.
-The Browser sheet stays open on the server's "go back to the game" page until the player closes it.
+When the sign-in succeeds it calls `closeExternal()`, so on iOS the Browser sheet closes and the
+game is back in front; on Android, and after a failed or cancelled sign-in, the sheet stays on the
+server's "go back to the game" page until the player closes it.
 
 ## Checks
 

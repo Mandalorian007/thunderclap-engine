@@ -25,10 +25,15 @@ export interface StormwatchTransportOptions {
    * refuses batches without it; `createStormwatch` passes its identity's key.
    */
   playerKey?: string;
+  /**
+   * Tests and local development only: accept an `http://` hub on this machine (`127.0.0.1`,
+   * `localhost`, `[::1]`). Default false: an absolute `hubUrl` must be `https://`.
+   */
+  allowLoopbackHttp?: boolean;
 }
 
 export function stormwatchTransport(opts: StormwatchTransportOptions): EventsTransport<Grant> {
-  const url = `${hubBase(opts.hubUrl)}/v1/events`;
+  const url = `${hubBase(opts.hubUrl, opts.allowLoopbackHttp)}/v1/events`;
   const doFetch = pickFetch(opts.fetch);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (opts.playerKey) headers['x-player-key'] = opts.playerKey;

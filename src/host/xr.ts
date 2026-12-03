@@ -53,6 +53,7 @@ export function createXrHost(session: XRSession, base: Host): XrHost {
       return base.embed;
     },
     openExternal: (url, opts) => base.openExternal(url, opts),
+    ...(base.closeExternal ? { closeExternal: () => base.closeExternal?.() } : {}),
     copyText: (text) => base.copyText(text),
     clipboardWriteAllowed: () => base.clipboardWriteAllowed(),
     get fullscreen() {

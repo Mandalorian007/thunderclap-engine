@@ -70,6 +70,8 @@ export function createCapacitorHost(opts: CapacitorHostOptions = {}): CapacitorH
   const { App, Browser, Clipboard, Haptics, Preferences, ScreenOrientation } = plugins;
 
   const storage = Preferences ? createPreferencesStorage(Preferences) : null;
+  // Whether a sheet this host opened may still be up, so `closeExternal` closes only its own.
+  let sheetOpen = false;
 
   const host: CapacitorHost = {
     kind: 'capacitor',
@@ -84,6 +86,7 @@ export function createCapacitorHost(opts: CapacitorHostOptions = {}): CapacitorH
       const href = safeExternalUrl(url);
       if (!href) return 'invalid';
       // An in-app browser sheet has no popup blocker: every activation opens.
+      sheetOpen = true;
       void Browser.open({ url: href }).catch(() => {});
       return 'opened';
     },
@@ -120,6 +123,15 @@ export function createCapacitorHost(opts: CapacitorHostOptions = {}): CapacitorH
     safeArea: base.safeArea,
     // No `window`: a phone app has no title bar or close box.
   };
+  if (Browser?.close) {
+    const close = Browser.close.bind(Browser);
+    host.closeExternal = () => {
+      if (!sheetOpen) return;
+      sheetOpen = false;
+      // Rejected when the player already closed it: nothing to do.
+      void close().catch(() => {});
+    };
+  }
   if (App) {
     (host as { back?: HostBack }).back = {
       watch: (fn) => listen(App.addListener('backButton', fn)),

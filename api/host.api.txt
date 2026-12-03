@@ -21,6 +21,7 @@ interface Host extends FrameSource {
     openExternal(url: string, opts: {
         activation: LinkActivation;
     }): OpenResult;
+    closeExternal?(): void;
     copyText(text: string): Promise<CopyResult>;
     clipboardWriteAllowed(): boolean;
     readonly fullscreen: HostFullscreen;

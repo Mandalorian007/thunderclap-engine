@@ -74,6 +74,9 @@ importers:
       '@thunderclap-engine/engine':
         specifier: workspace:*
         version: link:../..
+      '@thunderclap-engine/stormwatch':
+        specifier: workspace:*
+        version: link:../stormwatch
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6

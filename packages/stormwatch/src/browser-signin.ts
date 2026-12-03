@@ -72,6 +72,8 @@ export interface BrowserSignInDeps {
   openExternal(url: string, opts: { activation: LinkActivation }): OpenResult;
   /** Stores the session; called before `wait()` resolves `signed-in`. */
   onSession(session: StormwatchSession): void;
+  /** Closes the browser the sign-in opened, when the host can (after `signed-in`). */
+  closeExternal?(): void;
   /** Forgets the stored pending sign-in (on any outcome). */
   onDone(): void;
   readonly lifecycle?: HostLifecycle | undefined;
@@ -126,6 +128,11 @@ export function browserSignIn(d: BrowserSignInDeps): BrowserSignIn {
       if (done) return;
       if (answer.status === 'linked') {
         d.onSession(answer.session);
+        try {
+          d.closeExternal?.();
+        } catch {
+          /* the sheet stays up; the sign-in still succeeded */
+        }
         finish({ status: 'signed-in', session: answer.session });
         return;
       }

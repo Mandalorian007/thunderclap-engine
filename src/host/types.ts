@@ -135,6 +135,12 @@ export interface Host extends FrameSource {
    * not, so the open may come back `blocked` (then show the URL for copying instead).
    */
   openExternal(url: string, opts: { activation: LinkActivation }): OpenResult;
+  /**
+   * Closes what `openExternal` opened, when the host owns it: Capacitor's in-app browser sheet.
+   * Absent where the link went to the system browser (web, desktop), whose tab is the player's.
+   * A flow that finished in that browser (a sign-in) calls it to bring the game back.
+   */
+  closeExternal?(): void;
   /** Copies `text`; `manual` means every method failed (show it for copying by hand). */
   copyText(text: string): Promise<CopyResult>;
   /** False when the platform rules out writing the clipboard directly (itch's frame policy). */

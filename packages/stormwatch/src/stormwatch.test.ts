@@ -408,3 +408,46 @@ describe('hub reads', () => {
     events.dispose();
   });
 });
+
+describe('hub URL', () => {
+  const fetch: FetchLike = async () => new Response('{}');
+  const make = (hubUrl: string, allowLoopbackHttp?: boolean) => () =>
+    createStormwatch({
+      hubUrl,
+      gameId: 'g',
+      identity,
+      storage: null,
+      fetch,
+      ...(allowLoopbackHttp ? { allowLoopbackHttp } : {}),
+    });
+
+  it('takes https or a relative proxy path; refuses http, other schemes and //host', () => {
+    expect(make('https://hub.example/')().hubUrl).toBe('https://hub.example');
+    expect(make('/.proxy/stormwatch')().hubUrl).toBe('/.proxy/stormwatch');
+    for (const bad of [
+      'http://hub.example',
+      'http://127.0.0.1:8787',
+      'ws://hub.example',
+      'javascript:alert(1)',
+      '//hub.example',
+    ]) {
+      expect(make(bad), bad).toThrow(/https/);
+      expect(() => stormwatchTransport({ hubUrl: bad, fetch }), bad).toThrow(/https/);
+    }
+  });
+
+  it('allowLoopbackHttp admits http to this machine only', () => {
+    for (const ok of ['http://127.0.0.1:8787', 'http://localhost:3000/', 'http://[::1]:9']) {
+      expect(make(ok, true)().hubUrl).toBe(ok.replace(/\/$/, ''));
+      expect(() =>
+        stormwatchTransport({ hubUrl: ok, fetch, allowLoopbackHttp: true }),
+      ).not.toThrow();
+    }
+    expect(make('http://hub.example', true)).toThrow(/https/);
+    expect(make('http://127.0.0.2', true)).toThrow(/https/);
+    const sw = make('http://127.0.0.1:8787', true)();
+    expect(sw.signInUrl('https://game.example/')).toMatch(
+      /^http:\/\/127\.0\.0\.1:8787\/v1\/link\/discord\/start\?/,
+    );
+  });
+});
