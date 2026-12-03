@@ -1,6 +1,8 @@
 /**
  * `stormwatchTransport`: an `EventsTransport` for the hub's `POST /v1/events`
- * (stormwatch docs/game-events.md). Status mapping: 2xx is a reply; 429 and 5xx are retryable;
+ * (stormwatch docs/game-events.md). The hub requires the device's player key in `X-Player-Key`
+ * (it registers it on first contact and refuses a batch whose key doesn't match with 403
+ * `bad_player_key`). Status mapping: 2xx is a reply; 429 and 5xx are retryable;
  * any other status refuses the whole batch; a request that never got an answer (offline, CORS)
  * throws as-is, which the events client retries.
  */
@@ -18,15 +20,22 @@ export interface StormwatchTransportOptions {
   hubUrl: string;
   /** Default: the page's `fetch`. */
   fetch?: FetchLike;
+  /**
+   * The device's player key (`PlayerIdentity.playerKey`), sent as `X-Player-Key`. The hub
+   * refuses batches without it; `createStormwatch` passes its identity's key.
+   */
+  playerKey?: string;
 }
 
 export function stormwatchTransport(opts: StormwatchTransportOptions): EventsTransport<Grant> {
   const url = `${hubBase(opts.hubUrl)}/v1/events`;
   const doFetch = pickFetch(opts.fetch);
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (opts.playerKey) headers['x-player-key'] = opts.playerKey;
   return async (batch) => {
     const res = await doFetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...headers },
       body: JSON.stringify({ events: batch }),
     });
     const body = await readJson(res);

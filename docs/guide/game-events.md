@@ -189,7 +189,7 @@ What the device stores, under the `thunderclap` namespace in the host's storage:
 What leaves the device, and only to the hub URL you configured:
 
 - **Events** carry `player_id`, never the key, and only the payload fields you wrote.
-- **The player key** proves the device owns its `player_id`. It goes to the hub only: as the `X-Player-Key` header on the pending-rewards read, and in the sign-in start URL, a top-level navigation to the hub. It is never put in an event, never logged and never sent anywhere else. Treat it like a password in your own code: do not show it, log it or send it to analytics.
+- **The player key** proves the device owns its `player_id`. It goes to the hub only: as the `X-Player-Key` header on every events batch and on the pending-rewards read, and in the sign-in start URL, a top-level navigation to the hub. It is never put in an event body, never logged and never sent anywhere else. Treat it like a password in your own code: do not show it, log it or send it to analytics.
 - **The session token** goes only in `Authorization` headers to the hub.
 
 Nothing about the player is collected before they act: the identity is random and the game decides what events say. Mention the hub in your privacy note if you ship with one, and link it from the Link Discord button's area.

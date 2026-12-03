@@ -47,15 +47,18 @@ On the desktop shell, a Capacitor app or an installed PWA the redirect can't com
 | Path | What it is |
 | --- | --- |
 | `src/index.ts` | Exports |
-| `src/transport.ts` | `stormwatchTransport({ hubUrl, fetch? })`: the `EventsTransport` |
+| `src/transport.ts` | `stormwatchTransport({ hubUrl, fetch?, playerKey? })`: the `EventsTransport` |
 | `src/client.ts` | `createStormwatch(opts)`, `discordSignInUrl`, `startDiscordSignIn`, `readSessionToken` |
 | `src/http.ts` | `StormwatchError`, `FetchLike`, the hub URL and error-body helpers |
 | `src/types.ts` | The hub's wire types: `Grant`, `StormwatchMe`, `StormwatchAccount`, `StormwatchSession` |
 
 ## The transport
 
-`stormwatchTransport({ hubUrl, fetch? })` returns an `EventsTransport<Grant>` that posts
-`{ events }` to `<hubUrl>/v1/events`:
+`stormwatchTransport({ hubUrl, fetch?, playerKey? })` returns an `EventsTransport<Grant>` that posts
+`{ events }` to `<hubUrl>/v1/events` with the device's `playerKey` in `X-Player-Key`. The hub
+requires the key: it registers it the first time it sees the player and refuses a batch whose key
+doesn't match (403 `bad_player_key`, dead-lettered). Pass `identity.playerKey` from the events
+client's identity; `createStormwatch` does this for you.
 
 | Answer | What the events client sees |
 | --- | --- |
@@ -79,7 +82,7 @@ events client's player), `storage` or `host` (default `defaultHost().storage`), 
 
 | Member | What it does |
 | --- | --- |
-| `transport` | `stormwatchTransport` for this hub and fetch |
+| `transport` | `stormwatchTransport` for this hub and fetch, sending `identity.playerKey` |
 | `signInUrl(returnTo?)` | `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`; `returnTo` defaults to this page without its hash and must be an origin in the game's hub manifest |
 | `startDiscordSignIn(returnTo?)` | navigates to `signInUrl` (in a cross-origin frame, open the URL top-level yourself) |
 | `completeSignIn()` | reads `#sw_session` or `#sw_error`, stores the session, removes them with `history.replaceState`; returns a `SignInResult`: `signed-in`, `error` or `none`. A session for another `player_id` than this device's (a crafted link) is refused as `error: "wrong_player"` and not stored |

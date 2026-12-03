@@ -84,7 +84,7 @@ export interface Stormwatch {
   readonly hubUrl: string;
   readonly gameId: string;
   readonly identity: PlayerIdentity;
-  /** The events transport for this hub (`stormwatchTransport({ hubUrl, fetch })`). */
+  /** The events transport for this hub (`stormwatchTransport({ hubUrl, fetch, playerKey })`, the key from `identity`). */
   readonly transport: EventsTransport<Grant>;
   /**
    * The URL that starts the Discord sign-in. `returnTo` (default: this page without its hash)
@@ -375,7 +375,7 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     hubUrl: hub,
     gameId,
     identity,
-    transport: stormwatchTransport({ hubUrl: hub, fetch: doFetch }),
+    transport: stormwatchTransport({ hubUrl: hub, fetch: doFetch, playerKey: identity.playerKey }),
     signInUrl,
     startDiscordSignIn: (returnTo) => page().location.assign(signInUrl(returnTo)),
     completeSignIn: (): SignInResult => {

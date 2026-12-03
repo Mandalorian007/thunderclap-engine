@@ -95,6 +95,31 @@ describe('stormwatchTransport', () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ events: batch });
     expect(reply.results).toEqual([{ event_id: 'e1', status: 'accepted' }]);
     expect(reply.grants).toEqual([grant]);
+    expect(hdr(calls[0]!)['x-player-key']).toBeUndefined();
+  });
+
+  it('sends the player key in X-Player-Key when given one', async () => {
+    const { fetch, calls } = fakeFetch(() => json(200, { results: [], grants: [] }));
+    await stormwatchTransport({ hubUrl: HUB, fetch, playerKey: identity.playerKey })(batch);
+    expect(hdr(calls[0]!)['x-player-key']).toBe(identity.playerKey);
+    expect(hdr(calls[0]!)['content-type']).toBe('application/json');
+  });
+
+  it('a refused key (403 bad_player_key) refuses the batch, not retried', async () => {
+    const { fetch } = fakeFetch(() => json(403, { error: 'bad_player_key', message: 'no' }));
+    const err = await stormwatchTransport({ hubUrl: HUB, fetch, playerKey: identity.playerKey })(
+      batch,
+    ).catch((e) => e);
+    expect(err.retryable).toBe(false);
+    expect(err.code).toBe('bad_player_key');
+  });
+
+  it("createStormwatch's transport sends its identity's key", async () => {
+    const { fetch, calls } = fakeFetch(() => json(200, { results: [], grants: [] }));
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    await sw.transport(batch);
+    expect(calls[0]!.url).toBe(`${HUB}/v1/events`);
+    expect(hdr(calls[0]!)['x-player-key']).toBe(identity.playerKey);
   });
 
   it('maps 429 and 5xx to retryable errors with Retry-After', async () => {
