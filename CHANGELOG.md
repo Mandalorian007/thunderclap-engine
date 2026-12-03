@@ -4,6 +4,8 @@ Versions follow semver from `engine-v1.0.0`. `pnpm release <version> [--tag] [--
 
 ## Unreleased
 
+## 2.1.0 (2026-12-03)
+
 Game events and the Stormwatch client (E-043, E-044), a release gate that is green on its own (E-045), and the fixes once marked 2.0.5, a version that was never tagged. No breaking changes.
 
 Packages: `@thunderclap-engine/engine` 2.1.0; `@thunderclap-engine/stormwatch` 0.1.0, new, with engine peer `>=2.1.0 <3`; `@thunderclap-engine/host-electron` 0.4.0; `@thunderclap-engine/host-capacitor` 0.2.0; `@thunderclap-engine/host-pwa` 0.1.3. The hosts' engine peer is unchanged (`^1.0.0 || >=2.0.0-next.0 <3`).
