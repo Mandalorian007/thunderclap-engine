@@ -102,7 +102,7 @@ The full run is meant to be green on its own, so a tag never needs `--skip-check
 - **Frame-rate checks run last and alone.** Each "holds above 20 fps" check is a test tagged `@perf`. The matrix rows skip it; `desktop-1280-perf` and `desktop-1920-perf` run those tests one at a time after every other row. If any matrix test fails, the perf rows don't run (the gate is red anyway). To run them by hand: `pnpm exec playwright test --project desktop-1280-perf --no-deps`.
 - **Workers stay at Playwright's default** (5 on a 10-core Mac). With the perf checks moved out, two consecutive full runs at that count were clean (0 failed, 3595 passed, 343 skipped; 26.8 and 29.2 min, the second with a Linux container running beside it).
 - **A test that compares two moments holds the clock** (the skin harness's `hold(t)`), rather than racing a live animation against a screenshot that can take most of a second on a loaded machine.
-- **A linked git worktree gets its own ports** (`e2e/ports.ts`), so a second checkout never reuses the first one's Vite server.
+- **A linked git worktree gets its own ports** (`e2e/ports.ts`), so a second checkout never reuses the first one's Vite server. The offset starts at a hash of the worktree path (500 slots) and moves to the next slot while any of its ports is taken, so a server left running by another checkout cannot break this run's start. `E2E_PORT_OFFSET` overrides it and is used as given.
 
 ## The e2e job on GitHub (SwiftShader)
 

@@ -28,6 +28,14 @@ export interface HarnessFxCoreState {
   /** 'ok', a `GpuFailureReason` or an error message. */
   gpu: string;
   frames: number;
+  /**
+   * The last frame whose GPU work has finished (`queue.onSubmittedWorkDone`). `frames` counts
+   * submits, which run ahead of the GPU when it is shared; a screenshot is only sure to show a
+   * change once the frames after it are done.
+   */
+  framesDone: number;
+  /** Unpaused frames: simulation steps taken (with `?steps=N`, each one 1/60 s). */
+  steps: number;
   gpuErrors: number;
   /** Nothing moves: no update, no emits (the effects keep their last state). */
   paused: boolean;
