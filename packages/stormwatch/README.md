@@ -79,7 +79,7 @@ is dropped. `allowLoopbackHttp: true` also accepts `http://` to `127.0.0.1`, `lo
 optionally `identity` (default `loadPlayerIdentity` on the same storage and namespace, so it is the
 events client's player), `storage` or `host` (default `defaultHost().storage`), `namespace`
 (`thunderclap`), `fetch`, `page` (a `StormwatchPage`: `location` and `history`, and optionally
-`matchMedia` and `navigator`; default `window`), `clock`, `pollMs` (browser sign-in, default
+`document` (for `startDiscordSignIn`), `matchMedia` and `navigator`; default `window`), `clock`, `pollMs` (browser sign-in, default
 2000) and `allowLoopbackHttp` (default false; tests and local development only: accept `http://`
 to this machine for the hub URL and the browser sign-in's `url`, which otherwise must be
 `https://`). `host` also lends the browser sign-in its `openExternal`, `closeExternal`,
@@ -88,8 +88,8 @@ to this machine for the hub URL and the browser sign-in's `url`, which otherwise
 | Member | What it does |
 | --- | --- |
 | `transport` | `stormwatchTransport` for this hub and fetch, sending `identity.playerKey` |
-| `signInUrl(returnTo?)` | `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`; `returnTo` defaults to this page without its hash and must be an origin in the game's hub manifest |
-| `startDiscordSignIn(returnTo?)` | navigates to `signInUrl` (in a cross-origin frame, open the URL top-level yourself) |
+| `startDiscordSignIn(returnTo?)` | submits a hidden top-level form `POST <hub>/v1/link/discord/start` (`application/x-www-form-urlencoded`: `game_id`, `player_id`, `player_key`, `return_to`), which leaves the page. The browser sends the page's Origin, which the hub checks against the game's manifest, and the player key stays out of the URL. `returnTo` defaults to this page without its hash and must be an origin in the game's hub manifest. Needs `page.document` |
+| `signInUrl(returnTo?)` | **Deprecated.** The legacy GET `<hub>/v1/link/discord/start?game_id&player_id&player_key&return_to`: it puts the player key in the URL (and so in logs), and the hub accepts it only with the game's Referer. Use `startDiscordSignIn` |
 | `completeSignIn()` | reads `#sw_session` or `#sw_error`, stores the session, removes them with `history.replaceState`; returns a `SignInResult`: `signed-in`, `error` or `none`. A session for another `player_id` than this device's (a crafted link) is refused as `error: "wrong_player"` and not stored |
 | `getSession()` | the stored `StormwatchSession` (`token`, `accountId`, `playerId`, `gameId`, `expiresAt`), or null when absent or expired |
 | `signOut()` | forgets the session on this device (the hub link stays) |
@@ -102,8 +102,9 @@ to this machine for the hub URL and the browser sign-in's `url`, which otherwise
 | `resumeBrowserSignIn()` | the browser sign-in this device began and has not finished, or null; call at boot and `wait()` |
 
 The calls other than the transport throw `StormwatchError` (`status`, `code`) when the hub refuses;
-`status` 0 with `code` `unreachable` means no answer. `discordSignInUrl(opts: DiscordSignInOptions)`
-and `startDiscordSignIn(opts, page?)` are the same sign-in without a client.
+`status` 0 with `code` `unreachable` means no answer. `startDiscordSignIn(opts: DiscordSignInOptions,
+page?: { document })` is the same sign-in without a client; `discordSignInUrl(opts)` (deprecated,
+the legacy GET URL) goes with `signInUrl`.
 `readSessionToken(token)` reads a token's claims (`{ acc, pid, gid, exp }`); it does not check the
 signature, which is the hub's job.
 

@@ -1,9 +1,9 @@
 import { createEvents, EventsTransportError } from '@thunderclap-engine/engine/events';
 import { MemoryStorage } from '@thunderclap-engine/engine/save';
 import { describe, expect, it } from 'vitest';
+import { legacySignInUrl } from './client';
 import {
   createStormwatch,
-  discordSignInUrl,
   type FetchLike,
   readSessionToken,
   StormwatchError,
@@ -42,10 +42,56 @@ function token(claims: Record<string, unknown>): string {
   return `${b}.c2ln`;
 }
 
+interface FakeInput {
+  type: string;
+  name: string;
+  value: string;
+}
+interface FakeForm {
+  method: string;
+  action: string;
+  style: { display: string };
+  inputs: FakeInput[];
+  submitted: number;
+}
+
+/** Enough of `document` for the sign-in form: what was appended and submitted. */
+function fakeDocument() {
+  const forms: FakeForm[] = [];
+  const document = {
+    createElement: (tag: string) => {
+      if (tag === 'input') return { type: '', name: '', value: '' };
+      const form: FakeForm & { append(i: FakeInput): void; submit(): void } = {
+        method: '',
+        action: '',
+        style: { display: '' },
+        inputs: [],
+        submitted: 0,
+        append: (i) => {
+          form.inputs.push(i);
+        },
+        submit: () => {
+          form.submitted += 1;
+        },
+      };
+      return form;
+    },
+    body: {
+      append: (f: FakeForm) => {
+        forms.push(f);
+      },
+    },
+  } as unknown as Pick<Document, 'createElement' | 'body'>;
+  const fields = (f: FakeForm) => Object.fromEntries(f.inputs.map((i) => [i.name, i.value]));
+  return { document, forms, fields };
+}
+
 function fakePage(href: string) {
   const replaced: string[] = [];
   const assigned: string[] = [];
+  const doc = fakeDocument();
   const page: StormwatchPage = {
+    document: doc.document,
     location: {
       get href() {
         return href;
@@ -66,7 +112,7 @@ function fakePage(href: string) {
       },
     },
   };
-  return { page, replaced, assigned, href: () => href };
+  return { page, replaced, assigned, forms: doc.forms, fields: doc.fields, href: () => href };
 }
 
 const batch = [
@@ -182,9 +228,42 @@ describe('stormwatchTransport', () => {
 });
 
 describe('sign-in', () => {
-  it('builds the start URL with game, player, key and return_to', () => {
+  it('submits a hidden form POST to the start endpoint with game, player, key and return_to', () => {
+    const { document, forms, fields } = fakeDocument();
+    startDiscordSignIn(
+      { hubUrl: `${HUB}/`, gameId: 'g', identity, returnTo: 'https://game.example/' },
+      { document },
+    );
+    expect(forms).toHaveLength(1);
+    const form = forms[0]!;
+    expect(form.method).toBe('POST');
+    expect(form.action).toBe(`${HUB}/v1/link/discord/start`);
+    expect(form.action).not.toContain('?');
+    expect(form.style.display).toBe('none');
+    expect(form.inputs.every((i) => i.type === 'hidden')).toBe(true);
+    expect(fields(form)).toEqual({
+      game_id: 'g',
+      player_id: identity.playerId,
+      player_key: identity.playerKey,
+      return_to: 'https://game.example/',
+    });
+    expect(form.submitted).toBe(1);
+  });
+
+  it('refuses a non-https hub before building the form', () => {
+    const { document, forms } = fakeDocument();
+    expect(() =>
+      startDiscordSignIn(
+        { hubUrl: 'http://hub.example', gameId: 'g', identity, returnTo: 'https://g.example/' },
+        { document },
+      ),
+    ).toThrow(/https/);
+    expect(forms).toHaveLength(0);
+  });
+
+  it('builds the legacy GET start URL with game, player, key and return_to', () => {
     const url = new URL(
-      discordSignInUrl({ hubUrl: HUB, gameId: 'g', identity, returnTo: 'https://game.example/' }),
+      legacySignInUrl({ hubUrl: HUB, gameId: 'g', identity, returnTo: 'https://game.example/' }),
     );
     expect(url.origin + url.pathname).toBe(`${HUB}/v1/link/discord/start`);
     expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -193,21 +272,35 @@ describe('sign-in', () => {
       player_key: identity.playerKey,
       return_to: 'https://game.example/',
     });
-    const { page, assigned } = fakePage('https://game.example/');
-    startDiscordSignIn(
-      { hubUrl: HUB, gameId: 'g', identity, returnTo: 'https://x.example/' },
-      page,
-    );
-    expect(assigned[0]).toContain('return_to=https%3A%2F%2Fx.example%2F');
   });
 
-  it('defaults return_to to this page without its hash', () => {
-    const { page, assigned } = fakePage('https://game.example/play?x=1#menu');
+  it('the client posts the form, defaulting return_to to this page without its hash', () => {
+    const { page, assigned, forms, fields } = fakePage('https://game.example/play?x=1#menu');
     const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, page });
     sw.startDiscordSignIn();
-    expect(new URL(assigned[0]!).searchParams.get('return_to')).toBe(
-      'https://game.example/play?x=1',
-    );
+    expect(assigned).toEqual([]);
+    expect(forms[0]?.action).toBe(`${HUB}/v1/link/discord/start`);
+    expect(fields(forms[0]!)).toEqual({
+      game_id: 'g',
+      player_id: identity.playerId,
+      player_key: identity.playerKey,
+      return_to: 'https://game.example/play?x=1',
+    });
+    sw.startDiscordSignIn('https://x.example/');
+    expect(fields(forms[1]!).return_to).toBe('https://x.example/');
+  });
+
+  it('the client needs page.document to start the sign-in', () => {
+    const { page } = fakePage('https://game.example/');
+    const { document: _, ...noDocument } = page;
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage: null,
+      page: noDocument,
+    });
+    expect(() => sw.startDiscordSignIn()).toThrow(/page\.document/);
   });
 
   it('completeSignIn stores #sw_session and strips it from the URL', () => {
@@ -445,9 +538,16 @@ describe('hub URL', () => {
     }
     expect(make('http://hub.example', true)).toThrow(/https/);
     expect(make('http://127.0.0.2', true)).toThrow(/https/);
-    const sw = make('http://127.0.0.1:8787', true)();
-    expect(sw.signInUrl('https://game.example/')).toMatch(
-      /^http:\/\/127\.0\.0\.1:8787\/v1\/link\/discord\/start\?/,
-    );
+    const { page, forms } = fakePage('https://game.example/');
+    createStormwatch({
+      hubUrl: 'http://127.0.0.1:8787',
+      gameId: 'g',
+      identity,
+      storage: null,
+      fetch,
+      page,
+      allowLoopbackHttp: true,
+    }).startDiscordSignIn();
+    expect(forms[0]?.action).toBe('http://127.0.0.1:8787/v1/link/discord/start');
   });
 });
