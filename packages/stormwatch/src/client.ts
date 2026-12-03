@@ -14,7 +14,15 @@ import {
 } from '@thunderclap-engine/engine/events';
 import { defaultHost, type Host } from '@thunderclap-engine/engine/host';
 import type { StorageLike } from '@thunderclap-engine/engine/save';
-import { errorBody, type FetchLike, hubBase, pickFetch, readJson, StormwatchError } from './http';
+import {
+  errorBody,
+  type FetchLike,
+  hubBase,
+  pickFetch,
+  readJson,
+  retryAfterMs,
+  StormwatchError,
+} from './http';
 import { stormwatchTransport } from './transport';
 import type { Grant, StormwatchAccount, StormwatchMe, StormwatchSession } from './types';
 
@@ -212,6 +220,7 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
         message ?? `stormwatch: ${path} answered ${res.status}`,
         res.status,
         code ?? `http_${res.status}`,
+        res.status === 429 || res.status >= 500 ? retryAfterMs(res) : undefined,
       );
     }
     return { status: res.status, body: data };
@@ -266,7 +275,13 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
     signOut: () => writeToken(null),
     unlink: async () => {
       const auth = bearer();
-      if (auth) await request('POST', '/v1/unlink', auth, {});
+      try {
+        if (auth) await request('POST', '/v1/unlink', auth, {});
+      } catch (e) {
+        // A dead session (401) is already unlinked as far as this device cares: forget it.
+        if (e instanceof StormwatchError && e.status === 401) writeToken(null);
+        throw e;
+      }
       writeToken(null);
     },
     me: async () => {

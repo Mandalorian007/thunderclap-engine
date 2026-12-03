@@ -291,6 +291,25 @@ describe('hub reads', () => {
     expect(sw.getSession()).toBeNull();
   });
 
+  it('unlink() forgets a dead session on 401, then rethrows', async () => {
+    const { fetch } = fakeFetch(() => json(401, { error: 'stale_session', message: 'gone' }));
+    const { sw } = signedIn(fetch);
+    const err = await sw.unlink().catch((e) => e);
+    expect(err).toBeInstanceOf(StormwatchError);
+    expect(err.code).toBe('stale_session');
+    expect(sw.getSession()).toBeNull();
+  });
+
+  it('client errors carry Retry-After on 429', async () => {
+    const { fetch } = fakeFetch(() =>
+      json(429, { error: 'rate_limited', message: 'slow down' }, { 'retry-after': '3' }),
+    );
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    const err = await sw.pending().catch((e) => e);
+    expect(err).toBeInstanceOf(StormwatchError);
+    expect(err.retryAfterMs).toBe(3000);
+  });
+
   it('pending() sends X-Player-Key and returns grants', async () => {
     const { fetch, calls } = fakeFetch(() => json(200, { grants: [{ grant_id: 'p' }] }));
     const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });

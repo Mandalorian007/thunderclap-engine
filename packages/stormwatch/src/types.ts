@@ -32,6 +32,8 @@ export interface StormwatchMe {
   readonly wardrobe: readonly Grant[];
   readonly xp?: number;
   readonly level?: number;
+  /** XP earned in games, kept apart from server XP (never feeds `level`). */
+  readonly game_xp?: number;
 }
 
 /** A stored sign-in: the hub's session token and what it says about itself. */

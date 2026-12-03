@@ -81,8 +81,8 @@ and `clock`.
 | `completeSignIn()` | reads `#sw_session` or `#sw_error`, stores the session, removes them with `history.replaceState`; returns a `SignInResult`: `signed-in`, `error` or `none` |
 | `getSession()` | the stored `StormwatchSession` (`token`, `accountId`, `playerId`, `gameId`, `expiresAt`), or null when absent or expired |
 | `signOut()` | forgets the session on this device (the hub link stays) |
-| `unlink()` | `POST /v1/unlink` with `Authorization: Bearer`, then forgets the session |
-| `me()` | `GET /v1/me` as a `StormwatchMe` (`account`, `member`, `wardrobe`, `xp?`, `level?`); null when signed out; a 401 forgets the session and answers null |
+| `unlink()` | `POST /v1/unlink` with `Authorization: Bearer`, then forgets the session (also on a 401, before rethrowing) |
+| `me()` | `GET /v1/me` as a `StormwatchMe` (`account`, `member`, `wardrobe`, `xp?`, `level?`, `game_xp?`); null when signed out; a 401 forgets the session and answers null |
 | `pending()` | `GET /v1/players/{player_id}/pending` with `X-Player-Key`: the unclaimed `Grant`s ("sign in to claim") |
 | `linkWithCode(code, redirectUri?)` | `POST /v1/link/discord/code` for a flow that already holds a Discord code (a future Activity); stores the session and returns it with the `StormwatchAccount` |
 

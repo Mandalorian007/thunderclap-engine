@@ -12,12 +12,15 @@ export class StormwatchError extends Error {
   readonly status: number;
   /** The hub's `error` code, when it sent one. */
   readonly code?: string;
+  /** How long the hub asked the caller to wait (its `Retry-After`), on a 429 or 5xx. */
+  readonly retryAfterMs?: number;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, retryAfterMs?: number) {
     super(message);
     this.name = 'StormwatchError';
     this.status = status;
     if (code !== undefined) this.code = code;
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
   }
 }
 
