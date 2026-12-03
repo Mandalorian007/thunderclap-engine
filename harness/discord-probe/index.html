@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ThunderClap Discord probe</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #111318;
+        --panel: #1c1f27;
+        --text: #f2f3f5;
+        --muted: #a3a6ad;
+        --pass: #3ba55d;
+        --fail: #ed4245;
+        --warn: #faa61a;
+        --info: #5865f2;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--bg); color: var(--text); }
+      body {
+        font: 18px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
+      main { max-width: 760px; margin: 0 auto; }
+      h1 { font-size: 26px; margin: 0 0 4px; }
+      .sub { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
+      #verdict {
+        font-size: 30px; font-weight: 800; padding: 16px; border-radius: 12px;
+        background: var(--panel); margin-bottom: 12px; text-align: center;
+      }
+      #verdict.pass { background: var(--pass); }
+      #verdict.fail { background: var(--fail); }
+      .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+      button {
+        font: inherit; font-size: 20px; font-weight: 700; color: #fff; background: var(--info);
+        border: 0; border-radius: 10px; padding: 14px 20px; min-height: 52px; cursor: pointer;
+        flex: 1 1 200px;
+      }
+      button.secondary { background: #4e5058; }
+      #copy-status { width: 100%; min-height: 1.4em; color: var(--muted); font-size: 15px; }
+      section { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+      section h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; }
+      .row { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; align-items: baseline; padding: 6px 0; border-top: 1px solid #2b2e36; }
+      .row:first-of-type { border-top: 0; }
+      .badge {
+        flex: 0 0 auto; min-width: 64px; text-align: center; font-size: 15px; font-weight: 800;
+        border-radius: 6px; padding: 2px 8px; color: #fff;
+      }
+      .badge.pass { background: var(--pass); }
+      .badge.fail { background: var(--fail); }
+      .badge.warn { background: var(--warn); color: #000; }
+      .badge.info { background: #4e5058; }
+      .badge.wait { background: #2b2e36; color: var(--muted); }
+      .label { font-weight: 700; flex: 0 0 auto; }
+      .value { flex: 1 1 100%; color: var(--muted); overflow-wrap: anywhere; font-size: 16px; min-width: 0; }
+      canvas { width: 96px; height: 96px; border-radius: 8px; background: #000; display: block; }
+      textarea {
+        width: 100%; height: 220px; background: #000; color: var(--text); border: 1px solid #2b2e36;
+        border-radius: 8px; font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; padding: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ThunderClap Discord probe</h1>
+      <p class="sub">Phase 0. Checks WebGPU, storage and the Discord SDK on this client, then lets you copy the results.</p>
+      <div id="verdict">Running checks…</div>
+      <div class="actions">
+        <button id="copy" type="button">Copy results</button>
+        <button id="rerun" type="button" class="secondary">Run again</button>
+        <div id="copy-status" role="status"></div>
+      </div>
+      <div id="results"></div>
+      <section>
+        <h2>Tiny render (should show an orange triangle on blue)</h2>
+        <canvas id="gpu-canvas" width="96" height="96"></canvas>
+      </section>
+      <section>
+        <h2>Results as text (select all and copy if the button fails)</h2>
+        <textarea id="results-text" readonly spellcheck="false"></textarea>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

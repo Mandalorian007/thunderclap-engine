@@ -219,6 +219,9 @@
     "snap": "node scripts/snap.mjs --update",
     "snap:check": "node scripts/snap.mjs",
     "harness": "vite --config vite.harness.config.ts --host 127.0.0.1",
+    "discord-probe:dev": "vite --config vite.discord-probe.config.ts",
+    "discord-probe:build": "vite build --config vite.discord-probe.config.ts",
+    "discord-probe:preview": "vite preview --config vite.discord-probe.config.ts",
     "example": "vite examples/hello --host 127.0.0.1",
     "demo": "node scripts/demo.mjs",
     "check:host-electron": "pnpm --filter @thunderclap-engine/host-electron check",
@@ -243,6 +246,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
+    "@discord/embedded-app-sdk": "^2.5.0",
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.6",
     "@webgpu/types": "^0.1.74",
