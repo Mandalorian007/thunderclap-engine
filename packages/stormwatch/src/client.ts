@@ -354,8 +354,9 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       claim,
       openExternal: (url, o) => (host().openExternal ?? defaultHost().openExternal)(url, o),
       onSession: (s) => writeToken(s.token),
-      // Only the host the game passed (or the default) can close what it opened.
-      closeExternal: () => host().closeExternal?.(),
+      // Only the host the game passed (or the default) can close what it opened; a host that
+      // can't (Android's Custom Tab, the system browser) has none, and `closesBrowser` says so.
+      ...(host().closeExternal ? { closeExternal: () => host().closeExternal?.() } : {}),
       onDone: () => {
         // Only forget the stored sign-in if it is still this one (a newer begin replaces it).
         const now = readPending(readStored(pendingKey, memoryPending), 0);

@@ -134,6 +134,7 @@ describe('browser sign-in', () => {
         host: { ...makeHost([], 'capacitor'), closeExternal: () => closed.push('close') } as never,
       });
       const s = await sw.beginBrowserSignIn();
+      expect(s.closesBrowser).toBe(true);
       s.open('pointer');
       await vi.advanceTimersByTimeAsync(2000 * 2);
       return s.wait();
@@ -164,6 +165,23 @@ describe('browser sign-in', () => {
     const s = await sw.beginBrowserSignIn();
     s.open('pointer');
     await vi.advanceTimersByTimeAsync(2000);
+    expect(await s.wait()).toMatchObject({ status: 'signed-in' });
+  });
+
+  it('closesBrowser is false for a host without closeExternal (Android, desktop), and it still signs in', async () => {
+    const hub = fakeHub([pending, linked]);
+    const sw = createStormwatch({
+      hubUrl: HUB,
+      gameId: 'g',
+      identity,
+      storage: null,
+      fetch: hub.fetch,
+      host: makeHost([], 'capacitor') as never,
+    });
+    const s = await sw.beginBrowserSignIn();
+    expect(s.closesBrowser).toBe(false);
+    s.open('pointer');
+    await vi.advanceTimersByTimeAsync(2000 * 2);
     expect(await s.wait()).toMatchObject({ status: 'signed-in' });
   });
 

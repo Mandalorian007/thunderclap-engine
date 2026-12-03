@@ -56,12 +56,16 @@ const ctx = await createGame({ root, title, host, save: (host) => createSaveStor
 Pass only the plugins the app installed; each missing one falls back to the `base` host (a web
 host over the WebView's window by default) or to a no-op.
 
+`platform` (optional) is what `Capacitor.getPlatform()` answers; by default the host reads it from
+the `window.Capacitor` global that Capacitor injects into its WebView. It matters only for
+`closeExternal`, which the host leaves out on `'android'` (see the sign-in section below).
+
 | `Host` member | With the plugin | Without it |
 |---|---|---|
 | `kind` | `'capacitor'` | |
 | `requestFrame` / `cancelFrame`, `embed` | the WebView's `requestAnimationFrame`, via `base` | |
 | `openExternal(url)` | `Browser.open` (an in-app sheet; every activation opens, `invalid` for a bad URL) | `base.openExternal` (`window.open`) |
-| `closeExternal()` | `Browser.close` on the sheet `openExternal` opened (iOS and web; a no-op on Android, where the plugin can't close a Custom Tab) | absent (also absent when the plugin has no `close`) |
+| `closeExternal()` | `Browser.close` on the sheet `openExternal` opened (iOS and web). Absent on Android, where the plugin opens a Custom Tab that no app can close (`platform`, below) | absent (also absent when the plugin has no `close`) |
 | `copyText(text)` | `Clipboard.write` → `'copied'`, `'manual'` on a rejection | `base.copyText` |
 | `clipboardWriteAllowed()` | `true` | `base`'s answer |
 | `fullscreen` | `available()` and the `active` getter false, `toggle()` resolves false; `toggle({ lockLandscape: true })` calls `ScreenOrientation.lock({ orientation: 'landscape' })` | the same, without the lock |
@@ -153,8 +157,21 @@ uses its browser sign-in: it opens the sign-in page with `openExternal` (pass th
 plugin, or it falls back to `window.open`), and asks its server for the result while the sheet is
 up and when `lifecycle` turns `active` again. The app needs no URL scheme, deep link or listener.
 When the sign-in succeeds it calls `closeExternal()`, so on iOS the Browser sheet closes and the
-game is back in front; on Android, and after a failed or cancelled sign-in, the sheet stays on the
-server's "go back to the game" page until the player closes it.
+game is back in front. After a failed or cancelled sign-in the sheet stays on the server's page
+until the player closes it.
+
+**Android.** `@capacitor/browser` opens a Chrome Custom Tab on Android, and its `close()` does
+nothing there: a Custom Tab belongs to the browser, and Android gives the app that opened it no way
+to dismiss it. (The plugin's `browserFinished` event only reports that the player closed it.) So
+this host has no `closeExternal` on Android, and the sign-in leaves the player on the hub's
+"You're signed in" page. The game is already signed in by then, or will be the moment it is back
+in front: the client claims every 2 s and again when `lifecycle` turns `active`. The player gets
+back with the tab's close button (top left) or the system Back gesture. Tell them before the
+browser opens: `BrowserSignIn.closesBrowser` is `false` whenever the host can't close it, so the
+game can show something like "When Discord says you're signed in, close the browser to come back."
+The only way to bring the app forward from the page itself would be a link on the hub's page that
+reopens the app (an intent or App Link). The hub doesn't offer one, and the app needs no URL scheme
+for this flow.
 
 ## Checks
 

@@ -139,15 +139,33 @@ void onSignInButton;
 
 `BrowserSignIn` has `url` (the hub's `go` page, which sends the browser on to Discord; no player
 key, claim or token in it),
-`expiresAt`, `open(activation)` (the host's `openExternal`, then starts waiting), `wait()` (one
+`expiresAt`, `closesBrowser` (below), `open(activation)` (the host's `openExternal`, then starts waiting), `wait()` (one
 promise for the outcome: `signed-in` with the stored session, or `error` with the hub's code such
 as `access_denied` when the player cancelled, `state_expired`, `bad_state` (finished in another
 browser), `already_linked`, `bad_player_key`, plus `wrong_player`, `cancelled` and `expired`), `check()` (ask now) and `cancel()`. While waiting, the client asks
 `POST /v1/link/claim` every `pollMs` and again when the host's lifecycle turns `active` (the player
 came back from the browser), backing off up to 30 s on 429, 5xx or no answer. The hub keeps a begun
 sign-in 10 minutes. After a successful claim the client calls the host's `closeExternal()` when it
-has one, which closes Capacitor's in-app Browser sheet on iOS; desktop and web leave the system
-browser to the player.
+has one, which closes Capacitor's in-app Browser sheet on iOS.
+
+Everywhere else the browser stays open on the hub's "You're signed in" page, which tells the
+player to go back to the game: the system browser on the desktop shell and installed PWAs, and
+on Android the Chrome Custom Tab that `@capacitor/browser` opens there, which no app can close
+(host-capacitor has no `closeExternal` on Android). `closesBrowser` is `true` only when the client
+will close it. When it is `false`, say so before opening, in the panel the game shows while it
+waits:
+
+<!-- snippet:check -->
+```ts
+import type { BrowserSignIn } from '@thunderclap-engine/stormwatch';
+
+function waitingCopy(signIn: BrowserSignIn): string {
+  return signIn.closesBrowser
+    ? 'Sign in with Discord. You will come back here when it is done.'
+    : "Sign in with Discord. When it says you're signed in, close the browser to come back.";
+}
+void waitingCopy;
+```
 
 Tested end to end twice: `src/signin.e2e.test.ts` runs the flow over a real socket against an
 in-process `node:http` hub (with `allowLoopbackHttp`), and host-electron's `e2e/hub.spec.ts` runs it

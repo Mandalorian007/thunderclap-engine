@@ -140,6 +140,34 @@ describe('createCapacitorHost', () => {
     expect(createCapacitorHost({ plugins: {}, win: window }).closeExternal).toBeUndefined();
   });
 
+  it('has no closeExternal on Android, where a Custom Tab cannot be closed', async () => {
+    const f = fakePlugins();
+    const android = createCapacitorHost({ plugins: f.plugins, win: window, platform: 'android' });
+    expect(android.closeExternal).toBeUndefined();
+    // Links still open in the Custom Tab.
+    expect(android.openExternal('https://example.com/a', { activation: 'pointer' })).toBe('opened');
+    await tick();
+    expect(f.calls).toEqual(['browser https://example.com/a']);
+    expect(
+      createCapacitorHost({ plugins: f.plugins, win: window, platform: 'ios' }).closeExternal,
+    ).toBeTypeOf('function');
+
+    // Without the option, the platform comes from the global Capacitor injects.
+    const w = window as Window & { Capacitor?: { getPlatform(): string } };
+    w.Capacitor = { getPlatform: () => 'android' };
+    try {
+      expect(
+        createCapacitorHost({ plugins: f.plugins, win: window }).closeExternal,
+      ).toBeUndefined();
+      w.Capacitor = { getPlatform: () => 'ios' };
+      expect(createCapacitorHost({ plugins: f.plugins, win: window }).closeExternal).toBeTypeOf(
+        'function',
+      );
+    } finally {
+      delete w.Capacitor;
+    }
+  });
+
   it('opens links in the in-app browser, copies through the clipboard plugin', async () => {
     const f = fakePlugins();
     const host = createCapacitorHost({ plugins: f.plugins, win: window });

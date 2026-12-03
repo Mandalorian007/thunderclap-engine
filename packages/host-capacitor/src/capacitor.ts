@@ -38,6 +38,14 @@ export interface CapacitorHostOptions {
   base?: Host;
   /** The WebView's window, for the default `base`. Default: the global `window`. */
   win?: Window;
+  /**
+   * The native platform, as `Capacitor.getPlatform()` answers (`'ios'`, `'android'` or
+   * `'web'`). On `'android'` the host has no `closeExternal`: the Browser plugin opens a Custom
+   * Tab there, which no app can close, so a flow that checks `host.closeExternal` (Stormwatch's
+   * `BrowserSignIn.closesBrowser`) knows to tell the player to close it. Default: the injected
+   * `window.Capacitor.getPlatform()`, else unknown (treated as able to close).
+   */
+  platform?: string;
 }
 
 /** Android's hardware or gesture back. Present only when `plugins.App` was given. */
@@ -123,7 +131,10 @@ export function createCapacitorHost(opts: CapacitorHostOptions = {}): CapacitorH
     safeArea: base.safeArea,
     // No `window`: a phone app has no title bar or close box.
   };
-  if (Browser?.close) {
+  // Android's Custom Tab can't be closed by the app (`Browser.close` is a no-op there), so the
+  // host does not claim it can: callers check `closeExternal` to decide what to tell the player.
+  const platform = opts.platform ?? capacitorPlatform(opts.win);
+  if (Browser?.close && platform !== 'android') {
     const close = Browser.close.bind(Browser);
     host.closeExternal = () => {
       if (!sheetOpen) return;
@@ -138,6 +149,19 @@ export function createCapacitorHost(opts: CapacitorHostOptions = {}): CapacitorH
     };
   }
   return host;
+}
+
+/** `window.Capacitor.getPlatform()`, the global Capacitor injects into its WebView, or undefined. */
+function capacitorPlatform(win: Window | undefined): string | undefined {
+  try {
+    const w = (win ?? (typeof window === 'undefined' ? undefined : window)) as
+      | (Window & { Capacitor?: { getPlatform?: () => unknown } })
+      | undefined;
+    const p = w?.Capacitor?.getPlatform?.();
+    return typeof p === 'string' ? p : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Subscribes through a Capacitor listener handle (direct or promised). Returns unsubscribe. */
