@@ -2,8 +2,14 @@
 // Do not edit by hand. After an intended API change run `pnpm api:update` and commit this file.
 // engine-v1.0.0 frozen surface: a change here needs a *Breaking* or *Added* line naming this module under CHANGELOG.md `## Unreleased`.
 
+## CrashCheck  (type-only)
+interface CrashCheck {
+    kind: 'error' | 'rejection';
+    byDefault: boolean;
+}
+
 ## CrashOptions  (type-only)
-type CrashOptions = Pick<CrashScreenOptions, 'flush' | 'reload'>;
+type CrashOptions = Pick<CrashScreenOptions, 'flush' | 'reload' | 'isFatal'>;
 
 ## CrashScreen  (type-only)
 interface CrashScreen {
@@ -21,6 +27,7 @@ interface CrashScreenOptions {
     flush?: () => boolean;
     reload?: () => void;
     win?: Window;
+    isFatal?: (reason: unknown, info: CrashCheck) => boolean;
 }
 
 ## CreateGameOptions  (type-only)

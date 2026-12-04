@@ -88,8 +88,8 @@ export interface GameHooks {
   deviceLost?(info: GPUDeviceLostInfo): void;
 }
 
-/** `CreateGameOptions.crash` as options: the crash screen's save flush and reload. */
-export type CrashOptions = Pick<CrashScreenOptions, 'flush' | 'reload'>;
+/** `CreateGameOptions.crash` as options: the crash screen's save flush, reload and `isFatal`. */
+export type CrashOptions = Pick<CrashScreenOptions, 'flush' | 'reload' | 'isFatal'>;
 
 /** `CreateGameOptions.xr`: how `ctx.xr.enter()` sets the session up. */
 export interface XrOptions {

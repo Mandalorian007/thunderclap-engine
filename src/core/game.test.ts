@@ -118,7 +118,12 @@ describe('createGame: crash (#6)', () => {
       crash: { reload: () => reloads++ },
     });
     expect(ctx).not.toBeNull();
-    window.dispatchEvent(new ErrorEvent('error', { message: 'late fault', filename: '' }));
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'late fault',
+        filename: `${location.origin}/assets/game.js`,
+      }),
+    );
     expect(log).toEqual(['flush']);
     expect(root().textContent).toContain('Your progress is saved');
     expect(buttons()).toEqual(['Reload', 'Keep playing']);
@@ -129,14 +134,24 @@ describe('createGame: crash (#6)', () => {
   it('a save whose flush returns nothing is never called saved; crash.flush overrides it', async () => {
     const log: string[] = [];
     await createGame({ ...options(log), crash: true });
-    window.dispatchEvent(new ErrorEvent('error', { message: 'late fault', filename: '' }));
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'late fault',
+        filename: `${location.origin}/assets/game.js`,
+      }),
+    );
     expect(log).toEqual(['flush']);
     expect(root().textContent).toContain('Something went wrong');
     expect(root().textContent).not.toContain('progress is saved');
 
     document.body.innerHTML = '<main id="root"></main>';
     await createGame({ ...options(log), crash: { flush: () => true } });
-    window.dispatchEvent(new ErrorEvent('error', { message: 'late fault', filename: '' }));
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'late fault',
+        filename: `${location.origin}/assets/game.js`,
+      }),
+    );
     expect(root().textContent).toContain('Your progress is saved');
   });
 
@@ -146,7 +161,12 @@ describe('createGame: crash (#6)', () => {
     unsupported.className = 'engine-msg';
     root().appendChild(unsupported);
     expect(await createGame({ ...options([]), crash: true })).toBeNull();
-    window.dispatchEvent(new ErrorEvent('error', { message: 'late fault', filename: '' }));
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'late fault',
+        filename: `${location.origin}/assets/game.js`,
+      }),
+    );
     expect(root().querySelectorAll('.engine-msg')).toHaveLength(1);
   });
 });
