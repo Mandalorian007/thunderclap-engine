@@ -3,7 +3,7 @@
  * the game id, the player identity and the stored session, and offers the web Discord sign-in
  * (a form `POST /v1/link/discord/start`, then `#sw_session` / `#sw_error` on the way back), the
  * session reads (`/v1/me`, `/v1/unlink`), the "sign in to claim" read (`/v1/players/{id}/pending`) and
- * the code link (`/v1/link/discord/code`) a future Discord Activity will use, and the browser
+ * the code link (`/v1/link/discord/code`, which a Discord Activity's `signInWithActivity` uses), and the browser
  * sign-in for desktop, store-app and installed-PWA builds (`/v1/link/discord/begin`, then
  * `/v1/link/claim`; browser-signin.ts). Nothing is fetched, opened or navigated until the game
  * calls a method.
@@ -87,6 +87,42 @@ export interface StormwatchOptions {
   allowLoopbackHttp?: boolean;
 }
 
+/** The second argument of `linkWithCode`. */
+export interface LinkWithCodeOptions {
+  /** The `redirect_uri` the code was issued for (a web OAuth flow). Not with `flow: 'activity'`. */
+  redirectUri?: string;
+  /**
+   * `activity`: the code came from a Discord Activity's `authorize` (the Embedded App SDK), so the
+   * hub exchanges it with the game's Activity app credentials and no `redirect_uri`.
+   */
+  flow?: 'activity';
+  /** The PKCE verifier whose S256 challenge went to `authorize` (`code_verifier` to the hub). */
+  codeVerifier?: string;
+}
+
+/**
+ * What `signInWithActivity` needs: something that gets a Discord OAuth code from the Activity's
+ * `authorize`. The `discord` facet of `createDiscordActivityHost`
+ * (`@thunderclap-engine/engine/discord-activity`) is one.
+ */
+export interface ActivityAuthorizer {
+  authorizeCode(opts?: { prompt?: 'none'; codeChallenge?: string }): Promise<string>;
+}
+
+export interface ActivitySignInOptions {
+  /**
+   * Ask Discord with `prompt: 'none'`: no consent modal, so it only succeeds when the player
+   * authorized this app before. For a re-link at boot, and only after the player once linked by
+   * a tap (sign-in is never automatic the first time). Default false.
+   */
+  silent?: boolean;
+  /**
+   * Send a PKCE S256 challenge with `authorize` and its verifier to the hub. Needs
+   * `crypto.subtle` (a secure context, which an Activity is). Default false.
+   */
+  pkce?: boolean;
+}
+
 /** What `completeSignIn` found in the URL. */
 export type SignInResult =
   | { readonly status: 'signed-in'; readonly session: StormwatchSession }
@@ -129,16 +165,32 @@ export interface Stormwatch {
   me(): Promise<StormwatchMe | null>;
   /** `GET /v1/players/{player_id}/pending` with `X-Player-Key`: grants waiting for a sign-in. */
   pending(): Promise<readonly Grant[]>;
-  /** `POST /v1/link/discord/code` for a flow that already holds a Discord code; stores the session. */
+  /**
+   * `POST /v1/link/discord/code` for a flow that already holds a Discord code; stores the session.
+   * The second argument is the `redirect_uri` (a string, as before 2.3) or `LinkWithCodeOptions`;
+   * `{ flow: 'activity' }` for a code from a Discord Activity. Throws `StormwatchError` with the
+   * hub's code on a refusal, and `wrong_player` for a session that is not this device's player.
+   */
   linkWithCode(
     code: string,
-    redirectUri?: string,
+    opts?: string | LinkWithCodeOptions,
   ): Promise<{ session: StormwatchSession; account: StormwatchAccount }>;
   /**
-   * Which sign-in this page can use: `browser` in the Electron shell or a Capacitor app (by the
-   * host's `kind`), on a page that is not `http(s)`, or in an installed PWA (display-mode
-   * standalone, where a redirect would come back in the system browser, not the app);
-   * `redirect` otherwise.
+   * The Discord Activity sign-in: `activity.authorizeCode()` (Discord's consent modal the first
+   * time), then `linkWithCode(code, { flow: 'activity' })`; stores the session. Never rejects:
+   * `signed-in`, or `error` with `access_denied` (Discord answered no: the player declined, or a
+   * `silent` sign-in found no earlier consent) or the hub's code (`discord_denied`,
+   * `hub_misconfigured`, `bad_player_key`, `rate_limited`, `unreachable`, ...).
+   */
+  signInWithActivity(
+    activity: ActivityAuthorizer,
+    opts?: ActivitySignInOptions,
+  ): Promise<Exclude<SignInResult, { status: 'none' }>>;
+  /**
+   * Which sign-in this page can use: `activity` inside a Discord Activity (the host's `kind` is
+   * `discord-activity`); `browser` in the Electron shell or a Capacitor app (by the host's
+   * `kind`), on a page that is not `http(s)`, or in an installed PWA (display-mode standalone,
+   * where a redirect would come back in the system browser, not the app); `redirect` otherwise.
    */
   signInMethod(): SignInMethod;
   /**
@@ -217,6 +269,25 @@ export function startDiscordSignIn(
   }
   doc.body.append(form);
   form.submit();
+}
+
+function b64url(bytes: Uint8Array): string {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** A PKCE code verifier: 32 random bytes, base64url (43 characters, RFC 7636). Internal. */
+export function pkceVerifier(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return b64url(bytes);
+}
+
+/** The PKCE S256 challenge for `verifier`: base64url(SHA-256(verifier)). Internal. */
+export async function pkceChallenge(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return b64url(new Uint8Array(digest));
 }
 
 function b64urlDecode(s: string): string {
@@ -408,12 +479,56 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       pollMs,
     });
 
+  const linkWithCode = async (
+    code: string,
+    o?: string | LinkWithCodeOptions,
+  ): Promise<{ session: StormwatchSession; account: StormwatchAccount }> => {
+    const lo: LinkWithCodeOptions = typeof o === 'string' ? { redirectUri: o } : (o ?? {});
+    if (lo.flow === 'activity' && lo.redirectUri !== undefined) {
+      throw new StormwatchError(
+        'stormwatch: flow "activity" takes no redirect_uri',
+        0,
+        'bad_request',
+      );
+    }
+    const { body } = await request(
+      'POST',
+      '/v1/link/discord/code',
+      {},
+      {
+        game_id: gameId,
+        player_id: identity.playerId,
+        player_key: identity.playerKey,
+        code,
+        ...(lo.redirectUri !== undefined ? { redirect_uri: lo.redirectUri } : {}),
+        ...(lo.flow !== undefined ? { flow: lo.flow } : {}),
+        ...(lo.codeVerifier !== undefined ? { code_verifier: lo.codeVerifier } : {}),
+      },
+    );
+    const b = body as { session?: unknown; account?: StormwatchAccount } | undefined;
+    const session = typeof b?.session === 'string' ? readSessionToken(b.session) : null;
+    if (!session || !b?.account) {
+      throw new StormwatchError(
+        'stormwatch: malformed /v1/link/discord/code reply',
+        200,
+        'bad_reply',
+      );
+    }
+    // As in completeSignIn: only ever adopt a session for this device's player.
+    if (session.playerId !== identity.playerId) {
+      throw new StormwatchError('stormwatch: session is for another player', 200, 'wrong_player');
+    }
+    writeToken(session.token);
+    return { session, account: b.account };
+  };
+
   const signInMethod = (): SignInMethod => {
     const kind = opts.host
       ? opts.host.kind
       : typeof window === 'undefined'
         ? undefined
         : host().kind;
+    if (kind === 'discord-activity') return 'activity';
     if (kind === 'electron' || kind === 'capacitor') return 'browser';
     let p: StormwatchPage;
     try {
@@ -509,30 +624,35 @@ export function createStormwatch(opts: StormwatchOptions): Stormwatch {
       const grants = (body as { grants?: unknown } | undefined)?.grants;
       return Array.isArray(grants) ? (grants as Grant[]) : [];
     },
-    linkWithCode: async (code, redirectUri) => {
-      const { body } = await request(
-        'POST',
-        '/v1/link/discord/code',
-        {},
-        {
-          game_id: gameId,
-          player_id: identity.playerId,
-          player_key: identity.playerKey,
-          code,
-          ...(redirectUri !== undefined ? { redirect_uri: redirectUri } : {}),
-        },
-      );
-      const b = body as { session?: unknown; account?: StormwatchAccount } | undefined;
-      const session = typeof b?.session === 'string' ? readSessionToken(b.session) : null;
-      if (!session || !b?.account) {
-        throw new StormwatchError(
-          'stormwatch: malformed /v1/link/discord/code reply',
-          200,
-          'bad_reply',
-        );
+    linkWithCode,
+    signInWithActivity: async (activity, o = {}) => {
+      let code: string;
+      let verifier: string | undefined;
+      try {
+        let challenge: string | undefined;
+        if (o.pkce) {
+          verifier = pkceVerifier();
+          challenge = await pkceChallenge(verifier);
+        }
+        code = await activity.authorizeCode({
+          ...(o.silent ? { prompt: 'none' as const } : {}),
+          ...(challenge ? { codeChallenge: challenge } : {}),
+        });
+      } catch {
+        return { status: 'error', error: 'access_denied' };
       }
-      writeToken(session.token);
-      return { session, account: b.account };
+      try {
+        const { session } = await linkWithCode(code, {
+          flow: 'activity',
+          ...(verifier ? { codeVerifier: verifier } : {}),
+        });
+        return { status: 'signed-in', session };
+      } catch (e) {
+        return {
+          status: 'error',
+          error: (e instanceof StormwatchError && e.code) || 'unknown',
+        };
+      }
     },
     signInMethod,
     beginBrowserSignIn: async () => {

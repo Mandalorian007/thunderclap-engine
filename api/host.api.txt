@@ -59,7 +59,7 @@ interface HostInsets {
 }
 
 ## HostKind  (type-only)
-type HostKind = 'web' | 'electron' | 'xr' | 'capacitor';
+type HostKind = 'web' | 'electron' | 'xr' | 'capacitor' | 'discord-activity';
 
 ## HostLifecycle  (type-only)
 interface HostLifecycle {

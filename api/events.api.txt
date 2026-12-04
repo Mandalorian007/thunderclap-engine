@@ -56,7 +56,7 @@ interface EventsOptions<E extends EventMap = EventMap, G = unknown> {
         readonly [K in keyof E]?: number;
     };
     storage?: StorageLike | null;
-    host?: Pick<Host, 'storage'>;
+    host?: Pick<Host, 'storage'> & Partial<Pick<Host, 'lifecycle'>>;
     namespace?: string;
     identity?: PlayerIdentity;
     onGrants?: (grants: readonly G[], info: {

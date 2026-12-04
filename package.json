@@ -33,6 +33,7 @@
     "./assets": "./src/assets/index.ts",
     "./audio": "./src/audio/index.ts",
     "./core": "./src/core/index.ts",
+    "./discord-activity": "./src/discord-activity/index.ts",
     "./events": "./src/events/index.ts",
     "./fx": "./src/fx/index.ts",
     "./fx/weather": "./src/fx/weather-entry.ts",
@@ -96,6 +97,10 @@
       "./core": {
         "types": "./dist/core/index.d.ts",
         "import": "./dist/core/index.js"
+      },
+      "./discord-activity": {
+        "types": "./dist/discord-activity/index.d.ts",
+        "import": "./dist/discord-activity/index.js"
       },
       "./events": {
         "types": "./dist/events/index.d.ts",

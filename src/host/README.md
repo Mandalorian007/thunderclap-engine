@@ -43,7 +43,7 @@ iOS or Android store app. Nothing else in the engine touches `window.open`, `nav
 | Name | What it is |
 | --- | --- |
 | `Host` | The interface: `FrameSource` plus `kind`, `embed`, `openExternal`, `copyText`, `clipboardWriteAllowed`, `fullscreen`, `storage` and the optional `closeExternal`, `window`, `lifecycle`, `haptics` and `safeArea` |
-| `HostKind` | `'web' \| 'electron' \| 'xr' \| 'capacitor'` |
+| `HostKind` | `'web' \| 'electron' \| 'xr' \| 'capacitor' \| 'discord-activity'` (E-048; the last from `createDiscordActivityHost` in `@thunderclap-engine/engine/discord-activity`) |
 | `FrameSource` | `requestFrame(cb: (timeMs) => void): number` and `cancelFrame(handle)`; what `GameLoop` schedules through |
 | `HostFullscreen` | `available()`, `active` (getter), `toggle({ lockLandscape? }): Promise<boolean>`, `watch(fn): () => void` |
 | `HostStorage` | `kind` (`'local'` on the web host) and `open(): StorageLike \| null`, probed on every call |
@@ -63,7 +63,7 @@ iOS or Android store app. Nothing else in the engine touches `window.open`, `nav
 import { createWebHost, defaultHost, setDefaultHost } from '@thunderclap-engine/engine/host';
 
 const host = createWebHost(); // or defaultHost(); setDefaultHost(electronHost) to replace it
-host.kind; // 'web' | 'electron' | 'xr' | 'capacitor'
+host.kind; // 'web' | 'electron' | 'xr' | 'capacitor' | 'discord-activity'
 const h = host.requestFrame((timeMs) => {}); // the window's requestAnimationFrame
 host.cancelFrame(h);
 host.embed; // 'top' | 'same-origin-frame' | 'cross-origin-frame' (detected)

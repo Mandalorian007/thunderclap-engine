@@ -12,6 +12,9 @@
 //      never imports `@thunderclap-engine/engine/stormwatch` ships none of it. Outside it, no
 //      non-test source under src/ reaches a network API (`.fetch`, `sendBeacon(`, `new WebSocket`,
 //      `new XMLHttpRequest`, `new EventSource`) in code; comments and READMEs may show them.
+//   5. src/discord-activity/ (E-047) is a leaf too: no other file under src/ imports it. Nothing
+//      under src/ imports `@discord/embedded-app-sdk` at runtime: the game passes its SDK instance
+//      in, and the engine names its types only (`import type`, or any import in a test).
 //
 // Exit 1 and print every violation as `file:line  'specifier'  reason`.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -21,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
 const networkDir = join(srcDir, 'stormwatch');
+const activityDir = join(srcDir, 'discord-activity');
+const DISCORD_SDK = '@discord/embedded-app-sdk';
 const PKG = '@thunderclap-engine/engine';
 
 const exportsMap = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).exports ?? {};
@@ -89,11 +94,29 @@ const problems = [];
 const report = (file, line, spec, why) =>
   problems.push(`${relative(root, file)}:${line}  '${spec}'  ${why}`);
 
-// 1 + 3: everything under src/.
+// 1 + 3 + 5: everything under src/.
 const srcFiles = walk(srcDir);
+// `import type … from` and `export type … from` erase at build time.
+const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/;
 for (const file of srcFiles) {
-  for (const { spec, line } of importsOf(readFileSync(file, 'utf8'))) {
+  const text = readFileSync(file, 'utf8');
+  const lines = text.split('\n');
+  for (const { spec, line } of importsOf(text)) {
     const bare = spec.split('?')[0];
+    if (bare === DISCORD_SDK || bare.startsWith(`${DISCORD_SDK}/`)) {
+      // The statement starts on or above the `from` line; find its first line.
+      let i = line - 1;
+      while (i > 0 && !/^\s*(?:import|export)\b/.test(lines[i] ?? '')) i--;
+      if (!/\.test\.ts$/.test(file) && !TYPE_ONLY.test(lines[i] ?? '')) {
+        report(
+          file,
+          line,
+          spec,
+          'the engine takes the SDK from the game; import its types only (E-047)',
+        );
+      }
+      continue;
+    }
     if (bare === PKG || bare.startsWith(`${PKG}/`)) {
       report(file, line, spec, 'src/ imports other modules by relative path, not by package name');
       continue;
@@ -106,6 +129,14 @@ for (const file of srcFiles) {
     if (t && !inside(t, srcDir)) report(file, line, spec, 'leaves src/');
     if (t && inside(t, networkDir) && !inside(file, networkDir)) {
       report(file, line, spec, 'the core never imports stormwatch/ (VISION rule 4, E-046)');
+    }
+    if (t && inside(t, activityDir) && !inside(file, activityDir)) {
+      report(
+        file,
+        line,
+        spec,
+        'discord-activity/ is a leaf entry: nothing else imports it (E-047)',
+      );
     }
   }
 }

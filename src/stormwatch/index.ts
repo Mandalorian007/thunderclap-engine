@@ -1,14 +1,17 @@
 /**
  * `@thunderclap-engine/engine/stormwatch` (E-046): the Stormwatch hub client. `stormwatchTransport` delivers
  * `@thunderclap-engine/engine/events` batches to `POST /v1/events`; `createStormwatch` adds the
- * Discord sign-in (the web redirect, or the browser sign-in for desktop, store-app and installed
- * builds), the session and the hub reads. Nothing is fetched until the game calls it.
+ * Discord sign-in (the web redirect, the browser sign-in for desktop, store-app and installed
+ * builds, or the Discord Activity's `signInWithActivity`), the session and the hub reads. Nothing is fetched until the game calls it.
  */
 export type { BrowserSignIn, SignInMethod } from './browser-signin';
 export {
+  type ActivityAuthorizer,
+  type ActivitySignInOptions,
   createStormwatch,
   type DiscordSignInOptions,
   discordSignInUrl,
+  type LinkWithCodeOptions,
   readSessionToken,
   type SignInDocument,
   type SignInResult,

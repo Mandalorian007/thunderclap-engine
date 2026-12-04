@@ -105,8 +105,13 @@ export interface EventsOptions<E extends EventMap = EventMap, G = unknown> {
   versions?: { readonly [K in keyof E]?: number };
   /** Where identity, outbox and dead letters live. Default: `(host ?? defaultHost()).storage.open()`. */
   storage?: StorageLike | null;
-  /** Used when `storage` is not given. */
-  host?: Pick<Host, 'storage'>;
+  /**
+   * The game's host. Its `storage` is used when `storage` is not given; when it has a
+   * `lifecycle`, the outbox is flushed each time that goes `background` (a hidden tab, a
+   * backgrounded app, a Discord Activity shrunk to picture-in-picture), so queued events leave
+   * before the page may be stopped.
+   */
+  host?: Pick<Host, 'storage'> & Partial<Pick<Host, 'lifecycle'>>;
   /** Storage key prefix. Default `thunderclap`. */
   namespace?: string;
   /** The player. Default: `loadPlayerIdentity` on the same storage and namespace. */
@@ -633,6 +638,10 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       : opts.win;
   win?.addEventListener('online', onOnline);
   win?.addEventListener('pageshow', onPageShow);
+  const unwatchLifecycle =
+    opts.host?.lifecycle?.watch((state) => {
+      if (state === 'background') void catchUp(true).catch(report);
+    }) ?? null;
 
   rescan();
   for (const q of outbox.values()) {
@@ -713,6 +722,7 @@ export function createEvents<E extends EventMap = EventMap, G = unknown>(
       cancelRetry();
       win?.removeEventListener('online', onOnline);
       win?.removeEventListener('pageshow', onPageShow);
+      unwatchLifecycle?.();
     },
   };
 }

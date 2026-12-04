@@ -158,17 +158,25 @@ export function createWebHaptics(win: Window): HostHaptics {
 /**
  * CSS px safe-area insets of `win`'s viewport, read through a probe element padded with
  * `env(safe-area-inset-*)` (the `--tc-safe-*` custom properties override them, for emulation).
+ * `prefer`, a custom-property prefix such as `--discord-safe-area-inset-`, is read before `env()`.
  * Zero when the document has no body yet or the window cannot compute styles.
  */
-export function readSafeAreaInsets(win: Window, out: HostInsets): HostInsets {
+export function readSafeAreaInsets(
+  win: Window,
+  out: HostInsets,
+  prefer: string | null = null,
+): HostInsets {
   const doc = win.document;
   out.top = out.right = out.bottom = out.left = 0;
   if (!doc?.body || typeof win.getComputedStyle !== 'function') return out;
   const probe = doc.createElement('div');
+  const side = (name: string) => {
+    const env = `env(safe-area-inset-${name},0px)`;
+    return `var(--tc-safe-${name},${prefer ? `var(${prefer}${name},${env})` : env})`;
+  };
   probe.style.cssText =
     'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-    'padding:var(--tc-safe-top,env(safe-area-inset-top,0px)) var(--tc-safe-right,env(safe-area-inset-right,0px)) ' +
-    'var(--tc-safe-bottom,env(safe-area-inset-bottom,0px)) var(--tc-safe-left,env(safe-area-inset-left,0px));';
+    `padding:${side('top')} ${side('right')} ${side('bottom')} ${side('left')};`;
   doc.body.append(probe);
   const cs = win.getComputedStyle(probe);
   const px = (v: string | undefined) => Number.parseFloat(v ?? '') || 0;
@@ -186,12 +194,20 @@ export function readSafeAreaInsets(win: Window, out: HostInsets): HostInsets {
  * called after a resize only when a value changed.
  */
 export function createWebSafeArea(win: Window): HostSafeArea {
+  return createProbedSafeArea(win, null);
+}
+
+/**
+ * `createWebSafeArea` with `prefer` (a custom-property prefix, `--discord-safe-area-inset-`) read
+ * before `env()`. Internal: the Discord Activity host uses it.
+ */
+export function createProbedSafeArea(win: Window, prefer: string | null): HostSafeArea {
   const current: HostInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   let fresh = false;
   const watchers = new Set<(insets: Readonly<HostInsets>) => void>();
   const insets = (): Readonly<HostInsets> => {
     if (!fresh) {
-      readSafeAreaInsets(win, current);
+      readSafeAreaInsets(win, current, prefer);
       fresh = true;
     }
     return current;

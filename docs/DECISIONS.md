@@ -298,3 +298,14 @@ ws/harden-api added `api/*.api.txt` and `check:api`, and audited the surface. Ru
 - **Host types.** It imports only engine modules (`events`, `host`, `platform`, `save`), never a host package, so it adds no dependency or peer.
 - **Rule for later.** A new client of this kind becomes an engine entry under the same leaf rule; a new npm package is for code with its own runtime or platform (the hosts).
 
+
+## E-047: the Discord Activity host is an engine entry that takes the game's SDK (2026-12-03, ws/discord-activity, the PM's call O1)
+
+- **Decision.** `@thunderclap-engine/engine/discord-activity` (`src/discord-activity/`) is the host for a game running as a Discord Activity, under E-046's rule for later (a client of this kind is an engine entry and a leaf). `createDiscordActivityHost({ sdk })` takes the `DiscordSDK` instance the game constructed; the engine types it structurally (`DiscordActivitySdk`, the members it calls) and has **no runtime dependency** on `@discord/embedded-app-sdk`. The game adds the SDK and chooses its version; a compile-time test checks that the real SDK class fits the interface. `pnpm check:boundaries` keeps the entry a leaf and refuses a runtime import of the SDK anywhere under `src/` (type imports and tests are fine).
+- **Why.** The SDK is ~40 kB gzip with zod inside, versions often and is only wanted inside Discord: a dependency (even optional) would put it in every game's install and tie the engine's releases to Discord's. Taking the instance also lets a game load the SDK only when `inDiscordActivity()` says so.
+- **What the host does.** It awaits `ready()` (with a timeout, since outside Discord the handshake never answers), maps `openExternal` to `openExternalLink`, reports no fullscreen, stores in `localStorage` as `discord-partitioned`, reads Discord's safe-area variables, and treats the picture-in-picture layout as `background` so saves and the events outbox flush. It does not call `patchUrlMappings` (it rewrites globals); games use relative `/.proxy/<prefix>` URLs.
+- **Sign-in (O2, a note, not an engine rule).** `stormwatch`'s `signInWithActivity` runs `authorize` in the frame and `linkWithCode(code, { flow: 'activity' })`; PKCE is opt-in (`pkce: true`). The first link is always the player's tap. A game re-links silently (`silent: true`, `prompt: 'none'`) only after an earlier explicit link, which it remembers itself; the engine keeps no such flag.
+
+## E-048: `HostKind` gains `'discord-activity'` (2026-12-03, ws/discord-activity, the PM's call)
+
+- `HostKind` is `'web' | 'electron' | 'xr' | 'capacitor' | 'discord-activity'`. An Activity is a web page, but code branches on what differs: sign-in (`signInMethod()` answers `'activity'`; neither the redirect nor the browser flow works in Discord's frame), external links (Discord's own confirm), no fullscreen and a client-cleared storage. A new kind is additive for a reader that switches on known kinds with a default.

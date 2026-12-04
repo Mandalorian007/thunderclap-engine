@@ -2,6 +2,20 @@
 // Do not edit by hand. After an intended API change run `pnpm api:update` and commit this file.
 // engine-v1.0.0 frozen surface: a change here needs a *Breaking* or *Added* line naming this module under CHANGELOG.md `## Unreleased`.
 
+## ActivityAuthorizer  (type-only)
+interface ActivityAuthorizer {
+    authorizeCode(opts?: {
+        prompt?: 'none';
+        codeChallenge?: string;
+    }): Promise<string>;
+}
+
+## ActivitySignInOptions  (type-only)
+interface ActivitySignInOptions {
+    silent?: boolean;
+    pkce?: boolean;
+}
+
 ## BrowserSignIn  (type-only)
 interface BrowserSignIn {
     readonly url: string;
@@ -38,11 +52,18 @@ interface Grant {
     readonly claimed: boolean;
 }
 
+## LinkWithCodeOptions  (type-only)
+interface LinkWithCodeOptions {
+    redirectUri?: string;
+    flow?: 'activity';
+    codeVerifier?: string;
+}
+
 ## SignInDocument  (type-only)
 type SignInDocument = Pick<Document, 'createElement' | 'body'>;
 
 ## SignInMethod  (type-only)
-type SignInMethod = 'redirect' | 'browser';
+type SignInMethod = 'redirect' | 'browser' | 'activity';
 
 ## SignInResult  (type-only)
 type SignInResult = {
@@ -70,10 +91,13 @@ interface Stormwatch {
     unlink(): Promise<void>;
     me(): Promise<StormwatchMe | null>;
     pending(): Promise<readonly Grant[]>;
-    linkWithCode(code: string, redirectUri?: string): Promise<{
+    linkWithCode(code: string, opts?: string | LinkWithCodeOptions): Promise<{
         session: StormwatchSession;
         account: StormwatchAccount;
     }>;
+    signInWithActivity(activity: ActivityAuthorizer, opts?: ActivitySignInOptions): Promise<Exclude<SignInResult, {
+        status: 'none';
+    }>>;
     signInMethod(): SignInMethod;
     beginBrowserSignIn(): Promise<BrowserSignIn>;
     resumeBrowserSignIn(): BrowserSignIn | null;
