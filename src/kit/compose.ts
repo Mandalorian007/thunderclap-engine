@@ -260,6 +260,7 @@ function kitCrash(kit: KitOptions): KitCrash | null {
     root: kit.root,
     title: kit.title,
     reload: custom.reload,
+    isFatal: custom.isFatal,
     // `FlushableSave.flush` is typed void; a save that says where the write went returns a boolean.
     flush: custom.flush ?? (() => save !== null && (save.flush as () => unknown)() === true),
   });

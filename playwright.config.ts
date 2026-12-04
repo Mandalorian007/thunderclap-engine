@@ -114,6 +114,7 @@ export const WEBKIT_SPECS = [
   'xr',
   'pass-cost',
   'audio4',
+  'crash',
 ];
 const webkitMatch = new RegExp(`(^|/)e2e/(${WEBKIT_SPECS.join('|')})\\.spec\\.ts$`);
 /**

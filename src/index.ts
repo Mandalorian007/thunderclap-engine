@@ -3,7 +3,7 @@
  * and wires every noun-free system into one ctx. The modules under it stay reachable through
  * their own subpaths (`@thunderclap-engine/engine/<module>`).
  */
-export type { CrashScreen, CrashScreenOptions } from './core/crash';
+export type { CrashCheck, CrashScreen, CrashScreenOptions } from './core/crash';
 export { installCrashScreen } from './core/crash';
 export type {
   CrashOptions,

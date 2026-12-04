@@ -4,6 +4,14 @@
  * - #5: a `getContext('webgpu')` that throws gives the unsupported screen, not a blank page.
  * - #6: a throw while `createGame` builds gives the crash card with Reload only; an uncaught
  *   error after boot gives it with Keep playing, which closes it and the game runs on.
+ * - Background noise never shows the card (reported by The Last Rune on iPad Brave): stackless
+ *   and non-object rejections, a failed `fetch` (WebKit's stackless `TypeError: Load failed`),
+ *   and code that is not the page's own scripts. The guard logs what it ignored. This spec runs
+ *   on the WebKit row too.
+ *
+ * "The page's own code" is a script under the page's origin, so the faults below are thrown from
+ * a script the page loads from a `blob:` URL of its origin (`ownScript`). Code run by
+ * `page.evaluate`, or an inline script added through the DOM (Chromium gives it no URL), is not.
  */
 import { expect, type Page, test } from '@playwright/test';
 import { templateUrl } from './ports';
@@ -19,6 +27,20 @@ function trackProblems(page: Page): string[] {
   });
   return problems;
 }
+
+/** Run `code` as a script the page loads from its own origin (a `blob:` URL): the page's code. */
+const ownScript = (page: Page, code: string) =>
+  page.evaluate(
+    (src) =>
+      new Promise<void>((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = window.URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('ownScript did not load'));
+        document.head.append(s);
+      }),
+    code,
+  );
 
 const frames = (page: Page) =>
   page.evaluate(() => (window as { __template?: { frames: number } }).__template?.frames ?? 0);
@@ -73,11 +95,7 @@ test.describe('crash and boot hardening', () => {
     const problems = trackProblems(page);
     await page.goto(URL);
     await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(10);
-    await page.evaluate(() => {
-      setTimeout(() => {
-        throw new Error('test fault');
-      }, 0);
-    });
+    await ownScript(page, "setTimeout(() => { throw new Error('test fault'); }, 0);");
     const card = page.locator('.engine-msg');
     await expect(card).toContainText('Something went wrong');
     await expect(card).toContainText('Your progress is saved');
@@ -87,5 +105,48 @@ test.describe('crash and boot hardening', () => {
     const after = await frames(page);
     await expect.poll(() => frames(page)).toBeGreaterThan(after + 5);
     expect(problems).toEqual(['pageerror: test fault']);
+  });
+
+  test('background noise is logged and ignored; the page’s own rejection shows the card', async ({
+    page,
+  }) => {
+    const warnings: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'warning' && m.text().startsWith('[crash]')) warnings.push(m.text());
+    });
+    await page.goto(URL);
+    await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(10);
+    const ignored = await page.evaluate(() => {
+      // What iPad Brave and WebKit raise in the background: none of it is the game breaking.
+      Promise.reject(new TypeError('Load failed'));
+      Promise.reject(new TypeError('Failed to fetch'));
+      Promise.reject('a string');
+      Promise.reject(undefined);
+      Promise.reject({ message: 'a plain object' });
+      const stackless = new Error('stackless');
+      Object.defineProperty(stackless, 'stack', { value: undefined });
+      Promise.reject(stackless);
+      const injected = new Error('from an injected script');
+      injected.stack = 'fetch@user-script:3:10:4\nweb-inspector://x/y.js:1:2';
+      Promise.reject(injected);
+      Promise.reject(new DOMException('stop', 'AbortError'));
+      // Not the page's own script either: code run by page.evaluate.
+      Promise.reject(new Error('evaluated'));
+      return 9;
+    });
+    // A real fetch that fails, from the page's own script; unhandled.
+    await ownScript(page, "fetch('http://127.0.0.1:9/never');");
+    await expect
+      .poll(() => warnings.filter((w) => w.startsWith('[crash] ignored')).length)
+      .toBe(ignored + 1);
+    const card = page.locator('.engine-msg');
+    await expect(card).toHaveCount(0);
+
+    await ownScript(page, "Promise.reject(new Error('own rejection'));");
+    await expect(card).toContainText('Something went wrong');
+    await expect(card.getByRole('button')).toHaveText(['Reload', 'Keep playing']);
+    await expect
+      .poll(() => warnings.some((w) => w.startsWith('[crash] showing the card')))
+      .toBe(true);
   });
 });

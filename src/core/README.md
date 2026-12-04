@@ -202,20 +202,29 @@ const engine = await createGame({
   error. After boot, an uncaught error or unhandled rejection from the game's own code shows it
   with Reload and Keep playing (which closes the card and focuses the canvas). Default off; not
   installed with `overlay: false` or without `root`.
-- `CrashOptions` is `{ flush?, reload? }`. The save is flushed before the card shows: `flush()`
+- `CrashOptions` is `{ flush?, reload?, isFatal? }`. The save is flushed before the card shows: `flush()`
   when given, else the game's `save`. The card says "Your progress is saved" only when that flush
   returns true (the engine's `SaveStore.flush()` does when the write reached real storage); a
   flush that returns nothing or throws gets "Reloading the page usually fixes it". `reload`
   defaults to `location.reload()`.
 - `installCrashScreen(opts: CrashScreenOptions): CrashScreen` is the same guard on its own, for a
   game that wants it before `createGame` runs (its own boot work) or reports errors it catches.
-  `CrashScreenOptions` is `{ root, title?, flush?, reload?, win? }`; `CrashScreen` has
+  `CrashScreenOptions` is `{ root, title?, flush?, reload?, win?, isFatal? }`; `CrashScreen` has
   `report(err, { fatal? })` (`fatal`: Reload only), `shown` and `dispose()` (stop watching).
   Use one or the other, not both.
-- It shows once per page; later errors only reach the console. It ignores errors from browser
-  extensions and other origins' scripts (with their cross-origin "Script error."), ResizeObserver
-  loop notices, and `AbortError` / `NotAllowedError` rejections. While the engine's unsupported
-  or device-lost screen is up it stays hidden.
+- It shows once per page; later errors only reach the console. An error counts as the game's only
+  when its stack (or, for a window `error` event, its script file) starts in a script under the
+  page's origin. It ignores stackless and non-object rejection reasons (WebKit's failed `fetch`
+  rejects with a stackless `TypeError: Load failed`), browser extensions and injected scripts
+  (`user-script:`, `web-inspector://`), other origins' scripts (with their cross-origin "Script
+  error."), code run outside a page script (`page.evaluate`, devtools), ResizeObserver loop
+  notices, network failures (`Load failed`, `Failed to fetch`, `NetworkError when attempting to
+  fetch resource.`) and `AbortError` / `NotAllowedError` / `NetworkError` / `TimeoutError`
+  rejections. While the engine's unsupported or device-lost screen is up it stays hidden.
+- It logs each error it shows the card for, or ignores, with `console.warn('[crash] …')`.
+- `isFatal(reason, info: CrashCheck)` overrides that choice for each caught error: `info.kind` is
+  `'error'` or `'rejection'`, `info.byDefault` the guard's own choice. Return true to show the
+  card. A hook that throws falls back to the default; `report()` never asks it.
 - It is the platform message screen (`showMessageScreen`, the `.engine-msg` classes), so the CSS
   that restyles the unsupported screen restyles it too.
 

@@ -5,11 +5,17 @@
  * the card says the progress is saved only when that flush says it reached real storage. It
  * offers Reload, and Keep playing while the game still runs (Reload only for a boot throw).
  *
- * Shown at most once per page; later errors only reach the console. Noise that is not the
- * game's never shows it: browser extensions, other origins' scripts (and their cross-origin
- * "Script error."), ResizeObserver loop notices, and benign `AbortError` / `NotAllowedError`
- * rejections (an aborted fetch, a refused autoplay or fullscreen). It defers to the engine's own
- * fatal screens: while an unsupported or device-lost screen is up, it stays hidden.
+ * Shown at most once per page; later errors only reach the console. Only an error whose stack
+ * (or, for a window `error` event, whose script file) starts in a script under the page's origin
+ * counts as the game's. Noise never shows it: stackless and non-object rejection reasons (WebKit's
+ * failed `fetch` rejects with a stackless `TypeError: Load failed`), browser extensions and
+ * scripts the browser injects (`user-script:`, `web-inspector://`), other origins' scripts (and
+ * their cross-origin "Script error."), ResizeObserver loop notices, network failures (`Load
+ * failed`, `Failed to fetch`, `NetworkError when attempting to fetch resource.`) and benign
+ * `AbortError` / `NotAllowedError` rejections (an aborted fetch, a refused autoplay or
+ * fullscreen). `isFatal` overrides that choice. Each error it shows the card for, or ignores, is
+ * logged with `console.warn('[crash] …')`, so a device report says which. It defers to the
+ * engine's own fatal screens: while an unsupported or device-lost screen is up, it stays hidden.
  *
  * It is the engine's message screen (`showMessageScreen`, `.engine-msg` classes), so a game
  * restyles it with the same CSS as the unsupported screen. `createGame({ crash })` installs it
@@ -32,6 +38,21 @@ export interface CrashScreenOptions {
   reload?: () => void;
   /** The window whose errors are watched. Default `window`. */
   win?: Window;
+  /**
+   * Whether an uncaught error or unhandled rejection the guard caught should show the card,
+   * overriding its own choice (`info.byDefault`: true for the game's own errors, false for noise,
+   * network failures and aborts). `reason` is the rejection reason, or the window error's `error`
+   * (its message when it has none). Not asked for `report()`, which always shows the card.
+   */
+  isFatal?: (reason: unknown, info: CrashCheck) => boolean;
+}
+
+/** What `CrashScreenOptions.isFatal` is told about an error besides its reason. */
+export interface CrashCheck {
+  /** A window `error` event, or an `unhandledrejection`. */
+  kind: 'error' | 'rejection';
+  /** The guard's own choice: true when the error is the game's own and not benign. */
+  byDefault: boolean;
 }
 
 export interface CrashScreen {
@@ -46,31 +67,102 @@ export interface CrashScreen {
   dispose(): void;
 }
 
-const EXTENSION = /^[a-z-]*extension:\/\//;
+/** Rejections that are never the game breaking: an aborted or refused request, the network. */
+const BENIGN_NAMES = new Set(['AbortError', 'NotAllowedError', 'NetworkError', 'TimeoutError']);
+/**
+ * What browsers say for a `fetch` that got no answer: WebKit (`Load failed`, with no stack),
+ * Chromium (`Failed to fetch`), Firefox (`NetworkError when attempting to fetch resource.`).
+ */
+const NETWORK_MESSAGE =
+  /^(Load failed|Failed to fetch|NetworkError when attempting to fetch resource\.?|The network connection was lost\.?)$/i;
 const NOISE = [/ResizeObserver loop/, /^Script error\.?$/];
-const BENIGN_NAMES = new Set(['AbortError', 'NotAllowedError']);
 
-/** Is a script URL someone else's: a browser extension or another web origin? */
-function foreign(url: string, origin: string): boolean {
-  if (EXTENSION.test(url)) return true;
-  return /^https?:\/\//.test(url) && !url.startsWith(`${origin}/`);
+interface ErrorLike {
+  readonly name?: unknown;
+  readonly message?: unknown;
+  readonly stack?: unknown;
 }
 
-/** Is this window `error` event the page's own (not an extension or a cross-origin script)? */
-export function isOwnError(ev: Pick<ErrorEvent, 'message' | 'filename'>, origin: string): boolean {
+/** Network failures and aborts: background work that must never show the card. */
+function isBenign(reason: unknown): boolean {
+  if (typeof reason !== 'object' || reason === null) return false;
+  const r = reason as ErrorLike;
+  if (typeof r.name === 'string' && BENIGN_NAMES.has(r.name)) return true;
+  return typeof r.message === 'string' && NETWORK_MESSAGE.test(r.message);
+}
+
+/**
+ * Is this script URL the page's own: under its origin (or `blob:` of it), or a `file:` URL when
+ * the page itself is one (origin `"null"`, a desktop shell)? Extensions, other origins and
+ * scripts a browser injects (`user-script:`, `web-inspector://`, `safari-web-extension://`) are not.
+ */
+function ownUrl(url: string, origin: string): boolean {
+  if (origin === 'null') return url.startsWith('file://');
+  return url.startsWith(`${origin}/`) || url.startsWith(`blob:${origin}/`);
+}
+
+/** A frame's location when it names a script URL (`https://…`, `user-script:3:1:2`), else null. */
+function frameUrl(loc: string): string | null {
+  const url = loc.trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : null;
+}
+
+/**
+ * The script URLs in a stack, top frame first. V8 writes `    at f (url:1:2)` lines after the
+ * message; WebKit and Firefox write `f@url:1:2` (or a bare `url:1:2`). Frames without a URL
+ * (`<anonymous>`, `[native code]`) are skipped.
+ */
+function stackUrls(stack: string): string[] {
+  const lines = stack.split('\n');
+  const v8 = lines.some((l) => /^\s+at /.test(l));
+  const urls: string[] = [];
+  for (const line of lines) {
+    let loc: string | undefined;
+    if (v8) {
+      const m = line.match(/^\s+at (?:.*\((.*)\)|(.*))$/);
+      loc = m?.[1] ?? m?.[2];
+    } else {
+      const at = line.indexOf('@');
+      loc = at >= 0 ? line.slice(at + 1) : line;
+    }
+    const url = loc === undefined ? null : frameUrl(loc);
+    if (url) urls.push(url);
+  }
+  return urls;
+}
+
+/** Does this error's stack start in the page's own scripts? Stackless reasons do not. */
+function stackIsOwn(reason: unknown, origin: string): boolean {
+  if (typeof reason !== 'object' || reason === null) return false;
+  const stack = (reason as ErrorLike).stack;
+  if (typeof stack !== 'string') return false;
+  // The first script URL in the stack says whose code it was.
+  const first = stackUrls(stack)[0];
+  return first !== undefined && ownUrl(first, origin);
+}
+
+/**
+ * Is this window `error` event the page's own: thrown from a script under the page's origin (its
+ * `filename`, or with none, its error's stack), and not noise or a network failure?
+ */
+export function isOwnError(
+  ev: Pick<ErrorEvent, 'message' | 'filename'> & { readonly error?: unknown },
+  origin: string,
+): boolean {
   const msg = ev.message ?? '';
   if (NOISE.some((re) => re.test(msg))) return false;
-  return !foreign(ev.filename ?? '', origin);
+  if (isBenign(ev.error)) return false;
+  const file = ev.filename ?? '';
+  return file ? ownUrl(file, origin) : stackIsOwn(ev.error, origin);
 }
 
-/** Is this unhandled rejection reason the page's own, and not a benign abort? */
+/**
+ * Is this unhandled rejection reason the page's own: an object whose stack starts in a script
+ * under the page's origin, and not an abort or a network failure? Stackless and non-object
+ * reasons are not (WebKit's failed `fetch` rejects with a stackless `TypeError: Load failed`).
+ */
 export function isOwnRejection(reason: unknown, origin: string): boolean {
-  if (typeof reason !== 'object' || reason === null) return true;
-  const r = reason as { name?: unknown; stack?: unknown };
-  if (typeof r.name === 'string' && BENIGN_NAMES.has(r.name)) return false;
-  // The first script URL in the stack says whose code it was.
-  const first = typeof r.stack === 'string' ? r.stack.match(/[a-z-]+:\/\/[^\s)]+/)?.[0] : null;
-  return !(first && foreign(first, origin));
+  return !isBenign(reason) && stackIsOwn(reason, origin);
 }
 
 /**
@@ -82,11 +174,18 @@ export function installCrashScreen(opts: CrashScreenOptions): CrashScreen {
   const origin = win.location.origin;
   let shown = false;
 
-  const report = (_err: unknown, r: { fatal?: boolean } = {}): void => {
-    if (shown) return;
+  const report = (err: unknown, r: { fatal?: boolean } = {}): void => {
+    if (shown) {
+      console.warn('[crash] card already shown; not shown again for:', err);
+      return;
+    }
     // Another fatal screen (no WebGPU, device lost) already says what to do.
-    if (opts.root.querySelector('.engine-msg')) return;
+    if (opts.root.querySelector('.engine-msg')) {
+      console.warn('[crash] another engine screen is up; no card for:', err);
+      return;
+    }
     shown = true;
+    console.warn('[crash] showing the card for:', err);
     let saved = false;
     try {
       saved = opts.flush?.() === true;
@@ -120,11 +219,23 @@ export function installCrashScreen(opts: CrashScreenOptions): CrashScreen {
     });
   };
 
+  const decide = (kind: CrashCheck['kind'], reason: unknown, byDefault: boolean): void => {
+    let fatal = byDefault;
+    if (opts.isFatal) {
+      try {
+        fatal = opts.isFatal(reason, { kind, byDefault }) === true;
+      } catch (e) {
+        console.warn('[crash] isFatal threw; using the default choice:', e);
+      }
+    }
+    if (fatal) report(reason);
+    else console.warn(`[crash] ignored ${kind} (not the game's own, or benign):`, reason);
+  };
   const onError = (ev: ErrorEvent): void => {
-    if (isOwnError(ev, origin)) report(ev.error ?? ev.message);
+    decide('error', ev.error ?? ev.message, isOwnError(ev, origin));
   };
   const onRejection = (ev: PromiseRejectionEvent): void => {
-    if (isOwnRejection(ev.reason, origin)) report(ev.reason);
+    decide('rejection', ev.reason, isOwnRejection(ev.reason, origin));
   };
   win.addEventListener('error', onError);
   win.addEventListener('unhandledrejection', onRejection);

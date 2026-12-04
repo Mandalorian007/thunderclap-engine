@@ -3,7 +3,7 @@
 // engine-v1.0.0 frozen surface: a change here needs a *Breaking* or *Added* line naming this module under CHANGELOG.md `## Unreleased`.
 
 ## CrashOptions  (type-only)
-type CrashOptions = Pick<CrashScreenOptions, 'flush' | 'reload'>;
+type CrashOptions = Pick<CrashScreenOptions, 'flush' | 'reload' | 'isFatal'>;
 
 ## ExternalFrames  (type-only)
 interface ExternalFrames extends FrameSource {

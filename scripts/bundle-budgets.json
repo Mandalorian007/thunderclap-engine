@@ -1,6 +1,6 @@
 {
   "limits": {
-    ".": 156200,
+    ".": 156900,
     "./analytics": 1000,
     "./anim": 19700,
     "./assets": 32200,
@@ -21,12 +21,12 @@
     "./tween": 3700,
     "./ui": 95800,
     "./voxel": 25500,
-    "./testing": 169000,
+    "./testing": 169800,
     "render { Renderer }": 41600,
     "render { Renderer, Camera, Transform }": 41600,
     "render + voxel { Renderer, createVoxelGrid, createVoxelWorld }": 63000,
-    ". { createGame }": 156100,
-    "./kit": 175200,
+    ". { createGame }": 156900,
+    "./kit": 175900,
     "./models": 11200,
     "./quality": 3300,
     "./net": 19300,
