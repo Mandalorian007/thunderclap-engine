@@ -414,6 +414,37 @@ describe('events', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("the host's lifecycle going background flushes the outbox at once", async () => {
+    const watchers = new Set<(s: 'active' | 'background') => void>();
+    const lifecycle = {
+      state: 'active' as const,
+      watch: (fn: (s: 'active' | 'background') => void) => {
+        watchers.add(fn);
+        return () => {
+          watchers.delete(fn);
+        };
+      },
+    };
+    const storage = new MemoryStorage();
+    const { ev, timers, calls } = setup({
+      storage,
+      host: { storage: { kind: 'memory', open: () => storage }, lifecycle },
+      liveDelayMs: 1e9,
+    });
+    ev.emit('g.opened');
+    await timers.advance(0);
+    expect(calls.length).toBe(0);
+    for (const fn of watchers) fn('active');
+    await timers.advance(0);
+    expect(calls.length).toBe(0);
+    for (const fn of watchers) fn('background');
+    await timers.advance(0);
+    expect(calls.length).toBe(1);
+    expect(ev.pending).toBe(0);
+    ev.dispose();
+    expect(watchers.size).toBe(0);
+  });
+
   it('one flight at a time; flush during a flight follows it', async () => {
     let release!: () => void;
     const { ev, calls, setHandler } = setup({ start: false, liveDelayMs: 1e9 });

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ThunderClap engine Discord Activity harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #1e1f22; color: #f2f3f5; font: 15px system-ui, sans-serif; }
+      body { display: flex; flex-direction: column; }
+      header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; background: #2b2d31; }
+      header b { margin-right: auto; }
+      button { font: inherit; padding: 4px 12px; }
+      #stage { flex: 1; display: flex; min-height: 0; }
+      #stage.pip { align-items: flex-end; justify-content: flex-end; padding: 12px; }
+      iframe { border: 0; flex: 1; background: #000; }
+      #stage.pip iframe { flex: 0 0 auto; width: 320px; height: 180px; border-radius: 8px; }
+      #log { max-height: 30%; overflow: auto; margin: 0; padding: 6px 12px; font-size: 12px; color: #b5bac1; background: #111214; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>Fake Discord client</b>
+      <button id="focused" type="button">Focused</button>
+      <button id="pip" type="button">Picture-in-picture</button>
+      <button id="decline" type="button">Decline next authorize</button>
+    </header>
+    <div id="stage">
+      <iframe id="activity" title="Activity" src="./discord-activity-frame.html?frame_id=harness-frame&amp;instance_id=harness-instance&amp;platform=desktop"></iframe>
+    </div>
+    <pre id="log"></pre>
+    <script type="module" src="./discord-activity.ts"></script>
+  </body>
+</html>

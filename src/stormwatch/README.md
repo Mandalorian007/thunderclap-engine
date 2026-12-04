@@ -46,8 +46,8 @@ if (!sw.getSession()) sw.startDiscordSignIn();
 ```
 
 On the desktop shell, a Capacitor app or an installed PWA the redirect can't come back, so ask
-`signInMethod()` (a `SignInMethod`: `'redirect'` or `'browser'`) first and use the browser sign-in
-there (see below).
+`signInMethod()` (a `SignInMethod`: `'redirect'`, `'browser'` or `'activity'`) first and use the
+browser sign-in there, or the Activity sign-in inside a Discord Activity (see below).
 
 ## Layout
 
@@ -103,8 +103,9 @@ to this machine for the hub URL and the browser sign-in's `url`, which otherwise
 | `unlink()` | `POST /v1/unlink` with `Authorization: Bearer`, then forgets the session (also on a 401, before rethrowing) |
 | `me()` | `GET /v1/me` as a `StormwatchMe` (`account`, `member`, `wardrobe`, `xp?`, `level?`, `game_xp?`); null when signed out; a 401 forgets the session and answers null |
 | `pending()` | `GET /v1/players/{player_id}/pending` with `X-Player-Key`: the unclaimed `Grant`s ("sign in to claim") |
-| `linkWithCode(code, redirectUri?)` | `POST /v1/link/discord/code` for a flow that already holds a Discord code (a future Activity); stores the session and returns it with the `StormwatchAccount` |
-| `signInMethod()` | `'browser'` on the Electron shell or Capacitor (host `kind`), a page that is not http(s), or an installed PWA (display-mode standalone, iOS `navigator.standalone`); `'redirect'` otherwise |
+| `linkWithCode(code, opts?)` | `POST /v1/link/discord/code` for a flow that already holds a Discord code; stores the session and returns it with the `StormwatchAccount`. `opts` is the `redirect_uri` (a string) or `LinkWithCodeOptions` (`redirectUri`, `flow: 'activity'`, `codeVerifier`). A session for another player is refused (`wrong_player`) |
+| `signInWithActivity(activity, opts?)` | the Discord Activity sign-in (below): `activity.authorizeCode()` (an `ActivityAuthorizer`), then `linkWithCode(code, { flow: 'activity' })` |
+| `signInMethod()` | `'activity'` inside a Discord Activity (host `kind` `discord-activity`); `'browser'` on the Electron shell or Capacitor (host `kind`), a page that is not http(s), or an installed PWA (display-mode standalone, iOS `navigator.standalone`); `'redirect'` otherwise |
 | `beginBrowserSignIn()` | `POST /v1/link/discord/begin`; returns a `BrowserSignIn` without opening anything (below) |
 | `resumeBrowserSignIn()` | the browser sign-in this device began and has not finished, or null; call at boot and `wait()` |
 
@@ -116,6 +117,31 @@ the legacy GET URL) goes with `signInUrl`.
 signature, which is the hub's job.
 
 The session is stored at `<namespace>:stormwatch:session`. With no storage it lasts for the page.
+
+### Activity sign-in (a Discord Activity)
+
+Inside a Discord Activity there is no redirect and no browser: Discord's own `authorize` command
+asks for consent in a modal and hands the page an OAuth code, which the hub exchanges with the
+game's Activity app credentials. `signInWithActivity(activity, opts?: ActivitySignInOptions)` does
+both steps; `activity` is anything with `authorizeCode(opts?)`, such as `host.discord` from
+[`@thunderclap-engine/engine/discord-activity`](../discord-activity/README.md).
+
+The request is `POST <hub>/v1/link/discord/code` with
+`{ game_id, player_id, player_key, code, flow: "activity" }`, plus `code_verifier` with `pkce`.
+There is never a `redirect_uri` (`linkWithCode` throws `bad_request` for one with `flow:
+'activity'`), no `state`, and nothing to strip from the URL. Options:
+
+| Option | What it does |
+| --- | --- |
+| `silent` | `prompt: 'none'`: no consent modal, so Discord answers only when the player authorized the app before. For a re-link at boot, and only after the player once linked by a tap. Default false |
+| `pkce` | sends a PKCE S256 `code_challenge` to `authorize` and its `code_verifier` (43 base64url characters) to the hub. Default false |
+
+It never rejects. It answers `signed-in` with the stored session, or `error` with:
+`access_denied` (Discord said no: the player declined, or a `silent` sign-in found no earlier
+consent; the hub was not called), or the hub's code: `discord_denied` (Discord refused the code),
+`hub_misconfigured` (the hub has no Activity credentials for this game), `bad_player_key`,
+`already_linked`, `rate_limited`, `unknown_game`, `bad_request`, `wrong_player`, `bad_reply`, or
+`unreachable` (no answer).
 
 ### Browser sign-in (desktop, store apps, installed PWAs)
 

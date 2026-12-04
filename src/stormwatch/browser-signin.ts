@@ -16,8 +16,11 @@ import type { SignInResult } from './client';
 import { StormwatchError } from './http';
 import type { StormwatchAccount, StormwatchSession } from './types';
 
-/** How a page should sign in: `redirect` (the web flow) or `browser` (this one). */
-export type SignInMethod = 'redirect' | 'browser';
+/**
+ * How a page should sign in: `redirect` (the web flow), `browser` (this one) or `activity`
+ * (inside a Discord Activity: `signInWithActivity`, no browser at all).
+ */
+export type SignInMethod = 'redirect' | 'browser' | 'activity';
 
 /** A browser sign-in in progress. */
 export interface BrowserSignIn {

@@ -470,7 +470,7 @@ describe('hub reads', () => {
   });
 
   it('linkWithCode() posts the code with identity and stores the session', async () => {
-    const t = token({ acc: 'a9', exp: 2_000_000_000 });
+    const t = token({ acc: 'a9', pid: identity.playerId, exp: 2_000_000_000 });
     const account = { id: 'a9', name: 'N', avatar: null };
     const { fetch, calls } = fakeFetch(() => json(200, { session: t, account }));
     const storage = new MemoryStorage();
@@ -485,6 +485,43 @@ describe('hub reads', () => {
       redirect_uri: 'https://game.example/cb',
     });
     expect(sw.getSession()?.accountId).toBe('a9');
+  });
+
+  it('linkWithCode() with flow activity sends flow and code_verifier, never redirect_uri', async () => {
+    const t = token({ acc: 'a9', pid: identity.playerId, exp: 2_000_000_000 });
+    const account = { id: 'a9', name: 'N', avatar: null };
+    const { fetch, calls } = fakeFetch(() => json(200, { session: t, account }));
+    const sw = createStormwatch({
+      hubUrl: '/.proxy/stormwatch',
+      gameId: 'g',
+      identity,
+      storage: null,
+      fetch,
+    });
+    await sw.linkWithCode('abc', { flow: 'activity', codeVerifier: 'v'.repeat(43) });
+    expect(calls[0]!.url).toBe('/.proxy/stormwatch/v1/link/discord/code');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      game_id: 'g',
+      player_id: identity.playerId,
+      player_key: identity.playerKey,
+      code: 'abc',
+      flow: 'activity',
+      code_verifier: 'v'.repeat(43),
+    });
+    const err = await sw
+      .linkWithCode('abc', { flow: 'activity', redirectUri: 'https://x.example/' })
+      .catch((e) => e);
+    expect(err).toMatchObject({ code: 'bad_request' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('linkWithCode() refuses a session for another player', async () => {
+    const t = token({ acc: 'a9', pid: 'someone-else', exp: 2_000_000_000 });
+    const account = { id: 'a9', name: 'N', avatar: null };
+    const { fetch } = fakeFetch(() => json(200, { session: t, account }));
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    expect(await sw.linkWithCode('abc').catch((e) => e)).toMatchObject({ code: 'wrong_player' });
+    expect(sw.getSession()).toBeNull();
   });
 
   it('shares the events identity from storage when none is passed', () => {
@@ -549,5 +586,78 @@ describe('hub URL', () => {
       allowLoopbackHttp: true,
     }).startDiscordSignIn();
     expect(forms[0]?.action).toBe('http://127.0.0.1:8787/v1/link/discord/start');
+  });
+});
+
+describe('signInWithActivity', () => {
+  const account = { id: 'a9', name: 'N', avatar: null };
+  const linked = () =>
+    json(200, { session: token({ acc: 'a9', pid: identity.playerId }), account });
+
+  it('authorizes, links with flow activity and stores the session', async () => {
+    const { fetch, calls } = fakeFetch(linked);
+    const asked: unknown[] = [];
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    const r = await sw.signInWithActivity({
+      authorizeCode: async (o) => {
+        asked.push(o);
+        return 'the-code';
+      },
+    });
+    expect(r).toMatchObject({ status: 'signed-in', session: { accountId: 'a9' } });
+    expect(asked).toEqual([{}]);
+    const body = JSON.parse(String(calls[0]!.init?.body));
+    expect(body).toMatchObject({ code: 'the-code', flow: 'activity' });
+    expect(body.redirect_uri).toBeUndefined();
+    expect(body.code_verifier).toBeUndefined();
+    expect(sw.getSession()?.accountId).toBe('a9');
+  });
+
+  it('silent asks with prompt none; pkce sends an S256 challenge and its verifier', async () => {
+    const { fetch, calls } = fakeFetch(linked);
+    let challenge = '';
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    const r = await sw.signInWithActivity(
+      {
+        authorizeCode: async (o) => {
+          expect(o?.prompt).toBe('none');
+          challenge = o?.codeChallenge ?? '';
+          return 'c';
+        },
+      },
+      { silent: true, pkce: true },
+    );
+    expect(r.status).toBe('signed-in');
+    const { code_verifier } = JSON.parse(String(calls[0]!.init?.body));
+    expect(code_verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code_verifier));
+    const expected = btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    expect(challenge).toBe(expected);
+  });
+
+  it('answers access_denied when Discord refuses, without calling the hub', async () => {
+    const { fetch, calls } = fakeFetch(linked);
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    const r = await sw.signInWithActivity({
+      authorizeCode: () => Promise.reject({ code: 5000, message: 'Unknown Error' }),
+    });
+    expect(r).toEqual({ status: 'error', error: 'access_denied' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("answers the hub's code when the hub refuses", async () => {
+    const { fetch } = fakeFetch(() => json(400, { error: 'discord_denied', message: 'bad code' }));
+    const sw = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch });
+    const r = await sw.signInWithActivity({ authorizeCode: async () => 'bogus' });
+    expect(r).toEqual({ status: 'error', error: 'discord_denied' });
+    const { fetch: down } = fakeFetch(() => Promise.reject(new TypeError('offline')));
+    const s2 = createStormwatch({ hubUrl: HUB, gameId: 'g', identity, storage: null, fetch: down });
+    expect(await s2.signInWithActivity({ authorizeCode: async () => 'c' })).toEqual({
+      status: 'error',
+      error: 'unreachable',
+    });
   });
 });

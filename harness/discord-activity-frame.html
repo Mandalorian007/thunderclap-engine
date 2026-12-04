@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ThunderClap engine Discord Activity frame</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 16px system-ui, sans-serif; }
+      #root { box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; }
+      button { font: inherit; padding: 6px 14px; min-height: 44px; }
+      pre { margin: 0; font-size: 13px; white-space: pre-wrap; color: #cde; }
+    </style>
+  </head>
+  <body>
+    <main id="root">
+      <div class="row">
+        <button id="link" type="button" disabled>Link Discord</button>
+        <button id="open" type="button" disabled>Open a link</button>
+        <button id="emit" type="button" disabled>Finish a run</button>
+      </div>
+      <pre id="status">Waiting for Discord…</pre>
+    </main>
+    <script type="module" src="./discord-activity-frame.ts"></script>
+  </body>
+</html>

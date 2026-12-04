@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HostLifecycle, HostLifecycleState } from '../host/index';
+import type { HostKind, HostLifecycle, HostLifecycleState } from '../host/index';
 import { MemoryStorage } from '../save/index';
 import { createStormwatch, type FetchLike, type StormwatchPage } from './index';
 
@@ -70,7 +70,7 @@ function fakeLifecycle() {
   };
 }
 
-function makeHost(opened: string[], kind: 'web' | 'electron' | 'capacitor' = 'electron') {
+function makeHost(opened: string[], kind: HostKind = 'electron') {
   return {
     kind,
     storage: { open: () => null, persist: async () => false },
@@ -405,7 +405,7 @@ describe('signInMethod', () => {
     matchMedia: (q) => ({ matches: standalone && q === '(display-mode: standalone)' }),
     navigator: iosStandalone === undefined ? {} : { standalone: iosStandalone },
   });
-  const method = (kind: 'web' | 'electron' | 'capacitor', p: StormwatchPage) =>
+  const method = (kind: HostKind, p: StormwatchPage) =>
     createStormwatch({
       hubUrl: HUB,
       gameId: 'g',
@@ -415,6 +415,11 @@ describe('signInMethod', () => {
       host: makeHost([], kind) as never,
     }).signInMethod();
 
+  it('is activity inside a Discord Activity', () => {
+    expect(method('discord-activity', page('https://123.discordsays.com/?frame_id=f'))).toBe(
+      'activity',
+    );
+  });
   it('is browser for the Electron shell and Capacitor apps', () => {
     expect(method('electron', page('app://bundle/index.html'))).toBe('browser');
     expect(method('capacitor', page('https://localhost/'))).toBe('browser');

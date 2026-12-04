@@ -6,14 +6,18 @@
  * satisfies the same interface through a preload bridge and adds `window`;
  * `createCapacitorHost()` (`@thunderclap-engine/host-capacitor`) fills it from Capacitor's plugins for a
  * store app; `createXrHost()` (host/xr.ts) takes frames from an XR session and delegates the
- * rest to the host it wraps. The optional facets `lifecycle`, `haptics` and `safeArea` (ws/host-mobile) are what
+ * rest to the host it wraps; `createDiscordActivityHost()` (`@thunderclap-engine/engine/discord-activity`)
+ * is the page inside a Discord Activity, reached through the game's Embedded App SDK instance. The optional facets `lifecycle`, `haptics` and `safeArea` (ws/host-mobile) are what
  * a mobile shell adds and the web host can also answer.
  */
 import type { CopyResult, EmbedContext, LinkActivation, OpenResult } from '../platform/links';
 import type { StorageLike } from '../save/storage';
 
-/** Which implementation this is. */
-export type HostKind = 'web' | 'electron' | 'xr' | 'capacitor';
+/**
+ * Which implementation this is. `discord-activity` is the page inside a Discord Activity's frame
+ * (`createDiscordActivityHost`, `@thunderclap-engine/engine/discord-activity`; E-048).
+ */
+export type HostKind = 'web' | 'electron' | 'xr' | 'capacitor' | 'discord-activity';
 
 /**
  * Where saves are kept. `open()` returns a working backend right now, or null when there is
