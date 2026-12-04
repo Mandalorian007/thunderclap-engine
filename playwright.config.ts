@@ -134,7 +134,8 @@ const PERF_ROWS = ['desktop-1280', 'desktop-1920'] as const;
  * Linux container (docs/releasing.md has the evidence): boot, host, lifecycle, save, net, UI,
  * layout, input, navigation, audio and animation. They run on one desktop row, one touch phone
  * and the itch iframe. The one retry is only for SwiftShader dropping the WebGPU instance (the
- * dawnInstanceDrop fixture); nothing else is retried. The full matrix is the Mac release gate.
+ * dawnInstanceDrop fixture), and a WebGPU page whose boot saw that drop is opened again
+ * (bootFrames, e2e/fixtures.ts); nothing else is retried. The full matrix is the Mac release gate.
  */
 export const SMOKE_SPECS = [
   'smoke',

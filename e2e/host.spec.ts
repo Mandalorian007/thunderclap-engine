@@ -9,6 +9,7 @@ import type { BrowserContext, Frame, Locator, Page } from '@playwright/test';
 import type { HarnessHostState } from '../harness/host-state';
 import type { HarnessHostInfo } from '../harness/state';
 import {
+  bootFrames,
   expect,
   type HarnessOptions,
   harnessFrame,
@@ -290,22 +291,18 @@ async function openFacets(
   wrapper: HarnessOptions['wrapper'],
   query = '',
 ): Promise<Frame> {
-  let frame: Frame;
-  if (wrapper === 'top') {
-    await page.goto(`${HARNESS_URL}host.html${query}`);
-    frame = page.mainFrame();
-  } else {
-    await page.goto(`${WRAPPER_URL}?page=${encodeURIComponent(`host.html${query}`)}`);
-    frame = await harnessFrame(page);
-  }
-  await expect
-    .poll(async () => {
-      const s = await facets(frame).catch(() => null);
-      if (s?.ready && s.gpu !== 'ok') throw new Error(`createGame: ${s.gpu}`);
-      return s?.ready ? s.frames : -1;
-    })
-    .toBeGreaterThanOrEqual(3);
-  return frame;
+  return bootFrames(
+    page,
+    async () => {
+      if (wrapper === 'top') {
+        await page.goto(`${HARNESS_URL}host.html${query}`);
+        return page.mainFrame();
+      }
+      await page.goto(`${WRAPPER_URL}?page=${encodeURIComponent(`host.html${query}`)}`);
+      return harnessFrame(page);
+    },
+    facets,
+  );
 }
 
 function facets(frame: Frame): Promise<HarnessHostState> {

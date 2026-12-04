@@ -5,17 +5,8 @@
  *
  * Moved from the game's tests/e2e/robustness.spec.ts (D-041 addendum 2, ws/create-game).
  */
-import type { Frame, Page } from '@playwright/test';
-import { expect, openGameHarness, readGame, test } from './fixtures';
-
-function trackProblems(page: Page): string[] {
-  const problems: string[] = [];
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`console: ${m.text()}`);
-  });
-  return problems;
-}
+import type { Frame } from '@playwright/test';
+import { expect, openGameHarness, readGame, test, trackProblems } from './fixtures';
 
 /** The overlay root must cover the canvas exactly (letterbox and DOM in step). */
 function overlayMatchesCanvas(frame: Frame) {

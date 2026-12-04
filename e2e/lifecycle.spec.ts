@@ -8,7 +8,7 @@
  * Moved from the game's tests/e2e/lifecycle.spec.ts (D-041 addendum 2, ws/create-game).
  */
 import type { Frame, Page } from '@playwright/test';
-import { expect, openGameHarness, readGame, test } from './fixtures';
+import { expect, openGameHarness, readGame, test, trackProblems } from './fixtures';
 
 /** Every AudioContext the page made, and its state now (installed before the page loads). */
 async function trackAudio(page: Page): Promise<void> {
@@ -30,16 +30,6 @@ function audioStates(frame: Frame): Promise<string[]> {
 }
 
 const lastAudio = (frame: Frame) => audioStates(frame).then((a) => a.at(-1) ?? 'none');
-
-/** Console errors and page errors, to assert none happened. */
-function trackProblems(page: Page): string[] {
-  const problems: string[] = [];
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`console: ${m.text()}`);
-  });
-  return problems;
-}
 
 /** One click (mouse rows) or tap (touch rows) on the canvas: a real user gesture. */
 async function gesture(frame: Frame): Promise<void> {

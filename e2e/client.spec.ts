@@ -5,7 +5,7 @@
  * client keeps nothing on the device (VISION pillar 6).
  */
 import type { Frame } from '@playwright/test';
-import { expect, openGameHarness, readGame, test } from './fixtures';
+import { expect, onReboot, openGameHarness, readGame, test } from './fixtures';
 
 function setHidden(frame: Frame, hidden: boolean) {
   return frame.evaluate((hidden) => {
@@ -24,6 +24,9 @@ test('client mode renders at frame rate with no save and no storage access', asy
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  onReboot(page, () => {
+    errors.length = 0;
+  });
   const frame = await openGameHarness(page, wrapper, 10, '?mode=client');
   const s = await readGame(frame);
   expect(s.mode).toBe('client');
