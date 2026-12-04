@@ -74,6 +74,30 @@ export async function openGameHarness(
   );
 }
 
+/** Callbacks `bootFrames` runs when it throws a boot away and opens the page again. */
+const rebootListeners = new WeakMap<Page, Array<() => void>>();
+
+/** Runs `fn` each time `bootFrames` throws away a boot of `page` (smoke suite only). */
+export function onReboot(page: Page, fn: () => void): void {
+  rebootListeners.set(page, [...(rebootListeners.get(page) ?? []), fn]);
+}
+
+/**
+ * Page errors and console errors, to assert none happened. What a boot that `bootFrames` threw
+ * away logged (the Dawn drop's "[gpu] device lost") is forgotten with it.
+ */
+export function trackProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(`console: ${m.text()}`);
+  });
+  onReboot(page, () => {
+    problems.length = 0;
+  });
+  return problems;
+}
+
 /** What `bootFrames` reads from a harness page's state. */
 export interface BootState {
   ready: boolean;
@@ -135,6 +159,7 @@ export async function bootFrames(
         expect(drawn, `frames drawn after boot ${boot}`).toBeGreaterThanOrEqual(target);
         return frame;
       }
+      for (const fn of rebootListeners.get(page) ?? []) fn();
       test.info().annotations.push({
         type: 'dawn-instance-drop-reboot',
         description: `SwiftShader dropped the WebGPU instance during boot ${boot} (${drawn} frames); opened the page again (E-045)`,
