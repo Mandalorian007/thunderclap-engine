@@ -1,5 +1,5 @@
 /** What the hub probe page (./main.ts) publishes on `window.__hub` for e2e/hub.spec.ts. */
-import type { SignInResult } from '@thunderclap-engine/stormwatch';
+import type { SignInResult } from '@thunderclap-engine/engine/stormwatch';
 
 export type FetchOutcome =
   | { ok: true; status: number; body: string }

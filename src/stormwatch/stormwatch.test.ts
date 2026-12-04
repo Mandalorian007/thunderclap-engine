@@ -1,6 +1,6 @@
-import { createEvents, EventsTransportError } from '@thunderclap-engine/engine/events';
-import { MemoryStorage } from '@thunderclap-engine/engine/save';
 import { describe, expect, it } from 'vitest';
+import { createEvents, EventsTransportError } from '../events/index';
+import { MemoryStorage } from '../save/index';
 import { legacySignInUrl } from './client';
 import {
   createStormwatch,

@@ -4,6 +4,14 @@ Versions follow semver from `engine-v1.0.0`. `pnpm release <version> [--tag] [--
 
 ## Unreleased
 
+The Stormwatch client moves into the engine as the entry `@thunderclap-engine/engine/stormwatch` (E-046). No breaking change to the engine.
+
+Packages: `@thunderclap-engine/engine` 2.2.0. The hosts are unchanged (host-electron 0.4.0, host-capacitor 0.2.0, host-pwa 0.1.3); only their READMEs' wording moved. `@thunderclap-engine/stormwatch` is gone: it was never on npm (v2.1.0's publish run stopped on it with a 404).
+
+- *Added* (`stormwatch`, a new entry `@thunderclap-engine/engine/stormwatch`): the Stormwatch hub client, formerly the unpublished `@thunderclap-engine/stormwatch` 0.1.0, with the same names and behaviour: `createStormwatch`, `stormwatchTransport`, `discordSignInUrl`, `startDiscordSignIn`, `readSessionToken`, `StormwatchError` and their types (`Stormwatch`, `StormwatchOptions`, `StormwatchTransportOptions`, `BrowserSignIn`, `SignInMethod`, `SignInResult`, `Grant`, `StormwatchSession`, `StormwatchAccount`, `StormwatchMe`, `FetchLike` and the rest; `api/stormwatch.api.txt`). It needs no other package. Its source and tests live in `src/stormwatch/`, its reference in `src/stormwatch/README.md`. *Migration:* import from `@thunderclap-engine/engine/stormwatch` instead of `@thunderclap-engine/stormwatch`, and drop that dependency.
+- VISION rule 4 holds: `src/stormwatch/` is the only engine code that calls `fetch`, and it is a leaf. `pnpm check:boundaries` now fails if any other file under `src/` imports it, or if non-test code outside it uses a network API (`.fetch`, `sendBeacon(`, `new WebSocket`, `new XMLHttpRequest`, `new EventSource`). A game that never imports the entry ships none of it (`sideEffects: false`); bundle budget `./stormwatch` 6500 (about 6.2 kB gzip, including `events` and the web host it uses).
+- *Changed* (release): `publish.yml`, `pnpm build` and `pnpm check:pack` handle four packages; the consumer check imports `createStormwatch` and `stormwatchTransport` from the engine entry. docs/releasing.md says to prefer a new engine entry over a new package, since a new package needs a first publish by hand. `docs/release-2.1.0-checklist.md` is now a record of what 2.1.0 published.
+
 ## 2.1.0 (2026-12-03)
 
 Game events and the Stormwatch client (E-043, E-044), a release gate that is green on its own (E-045), and the fixes once marked 2.0.5, a version that was never tagged. No breaking changes.

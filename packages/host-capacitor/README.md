@@ -152,7 +152,7 @@ frozen.
 ## Signing in through the system browser
 
 A Capacitor page (`capacitor://localhost` on iOS, `https://localhost` on Android) can't be a
-redirect target for a web sign-in. `@thunderclap-engine/stormwatch` sees `kind: 'capacitor'` and
+redirect target for a web sign-in. `@thunderclap-engine/engine/stormwatch` sees `kind: 'capacitor'` and
 uses its browser sign-in: it opens the sign-in page with `openExternal` (pass the `Browser`
 plugin, or it falls back to `window.open`), and asks its server for the result while the sheet is
 up and when `lifecycle` turns `active` again. The app needs no URL scheme, deep link or listener.

@@ -10,8 +10,8 @@
  * app polls, and checks again when it comes back to the front.
  */
 
-import type { HostLifecycle } from '@thunderclap-engine/engine/host';
-import type { LinkActivation, OpenResult } from '@thunderclap-engine/engine/platform';
+import type { HostLifecycle } from '../host/index';
+import type { LinkActivation, OpenResult } from '../platform/index';
 import type { SignInResult } from './client';
 import { StormwatchError } from './http';
 import type { StormwatchAccount, StormwatchSession } from './types';

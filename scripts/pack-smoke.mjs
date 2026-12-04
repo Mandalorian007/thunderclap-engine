@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `pnpm check:pack`: proves the five npm packages work as a stranger would install them (E-037).
+// `pnpm check:pack`: proves the four npm packages work as a stranger would install them (E-037).
 //
 //   1. `pnpm build`, then `pnpm pack` each package (pnpm swaps in `publishConfig` and rewrites
 //      `workspace:` ranges, exactly as a publish of that tarball would).
@@ -13,8 +13,8 @@
 //      turns into the GitHub Release (scripts/publish-notes.mjs).
 //   4. Installs the tarballs with npm into a fresh project in the OS temp folder, outside the
 //      workspace, then typechecks (Bundler and NodeNext resolution, skipLibCheck off) and
-//      Vite-builds a page that imports the root, /render, /input, /ui, /voxel, /events, each host's
-//      create function and the stormwatch client. Node also loads `@thunderclap-engine/host-pwa/vite` natively, as a vite.config does.
+//      Vite-builds a page that imports the root, /render, /input, /ui, /voxel, /events, /stormwatch
+//      and each host's create function. Node also loads `@thunderclap-engine/host-pwa/vite` natively, as a vite.config does.
 //   5. Runs host-electron's bin (#2) through npm's `.bin` link: `thunderclap-desktop --help`, then
 //      `thunderclap-desktop package --dry-run`, which stages the Vite build with the shell under
 //      the consumer's `thunderclap.desktop` identity (no Electron or electron-builder needed).
@@ -63,8 +63,7 @@ const DEAD_REGISTRY = 'http://127.0.0.1:9';
 // A host's engine peer: 1.x, and the 2.0 prereleases (semver ranges skip a prerelease unless the
 // range names one; docs/releasing.md, "Prereleases").
 const ENGINE_PEER = '^1.0.0 || >=2.0.0-next.0 <3';
-// Each package's expected engine peer and the lowest engine version it admits (`floor`). The
-// stormwatch client imports `@thunderclap-engine/engine/events`, which first ships in 2.1.0.
+// Each package's expected engine peer and the lowest engine version it admits (`floor`).
 const packages = [
   { dir: '.', name: '@thunderclap-engine/engine' },
   {
@@ -84,12 +83,6 @@ const packages = [
     name: '@thunderclap-engine/host-pwa',
     peer: ENGINE_PEER,
     floor: '1.0.0',
-  },
-  {
-    dir: 'packages/stormwatch',
-    name: '@thunderclap-engine/stormwatch',
-    peer: '>=2.1.0 <3',
-    floor: '2.1.0',
   },
 ];
 
@@ -121,7 +114,7 @@ import { createCapacitorHost } from '@thunderclap-engine/host-capacitor';
 import { createElectronHost } from '@thunderclap-engine/host-electron';
 import { createPwaHost } from '@thunderclap-engine/host-pwa';
 import { createEvents } from '@thunderclap-engine/engine/events';
-import { createStormwatch, stormwatchTransport } from '@thunderclap-engine/stormwatch';
+import { createStormwatch, stormwatchTransport } from '@thunderclap-engine/engine/stormwatch';
 
 const used: unknown[] = [
   createGame,

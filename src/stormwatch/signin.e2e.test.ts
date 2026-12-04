@@ -9,8 +9,8 @@
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { MemoryStorage } from '@thunderclap-engine/engine/save';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MemoryStorage } from '../save/index';
 import { createStormwatch } from './index';
 
 const CLAIM_RE = /^[A-Za-z0-9_-]{32,128}$/;

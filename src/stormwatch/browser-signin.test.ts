@@ -1,6 +1,6 @@
-import type { HostLifecycle, HostLifecycleState } from '@thunderclap-engine/engine/host';
-import { MemoryStorage } from '@thunderclap-engine/engine/save';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HostLifecycle, HostLifecycleState } from '../host/index';
+import { MemoryStorage } from '../save/index';
 import { createStormwatch, type FetchLike, type StormwatchPage } from './index';
 
 const HUB = 'https://hub.example';
