@@ -4,6 +4,8 @@ Versions follow semver from `engine-v1.0.0`. `pnpm release <version> [--tag] [--
 
 ## Unreleased
 
+## 2.2.0 (2026-12-04)
+
 The Stormwatch client moves into the engine as the entry `@thunderclap-engine/engine/stormwatch` (E-046). No breaking change to the engine.
 
 Packages: `@thunderclap-engine/engine` 2.2.0. The hosts are unchanged (host-electron 0.4.0, host-capacitor 0.2.0, host-pwa 0.1.3); only their READMEs' wording moved. `@thunderclap-engine/stormwatch` is gone: it was never on npm (v2.1.0's publish run stopped on it with a 404).
