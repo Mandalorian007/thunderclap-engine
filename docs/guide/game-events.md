@@ -7,13 +7,11 @@ In this guide you make a game report what the player did to a rewards backend, a
 Two pieces do the work:
 
 - **`@thunderclap-engine/engine/events`** keeps a stable player identity, stores every event in an outbox before sending it, and batches, retries and dead-letters. It opens no connection: you hand it a transport ([events reference](../../src/events/README.md)).
-- **`@thunderclap-engine/stormwatch`** is that transport for a Stormwatch hub, plus the Discord sign-in ([stormwatch reference](../../packages/stormwatch/README.md)). It is a separate package; a game that never talks to a hub never installs it.
+- **`@thunderclap-engine/engine/stormwatch`** is that transport for a Stormwatch hub, plus the Discord sign-in ([stormwatch reference](../../src/stormwatch/README.md)). It is its own entry, which nothing else in the engine imports: a game that never imports it ships none of it (E-046).
 
 The puzzle template ships this wiring switched off (`templates/puzzle/src/game-events.ts`, "Game events" in its `CLAUDE.md`). Read this guide, then switch it on there or copy it into your game.
 
-```sh
-pnpm add @thunderclap-engine/stormwatch
-```
+Both come with `@thunderclap-engine/engine` 2.2.0 or later; there is nothing else to install.
 
 ## Keep it off until you have a hub
 
@@ -21,7 +19,7 @@ Put the hub URL in one constant and build nothing while it is `null`. No client 
 
 ```ts
 import { createEvents, type Events } from '@thunderclap-engine/engine/events';
-import { createStormwatch, type Grant } from '@thunderclap-engine/stormwatch';
+import { createStormwatch, type Grant } from '@thunderclap-engine/engine/stormwatch';
 
 /** The hub's base URL; `null` means no events at all. */
 const HUB_URL: string | null = null;
@@ -103,7 +101,7 @@ A grant with `claimed: false` belongs to a player who has not linked Discord yet
 
 ```ts
 import { createEvents, type FlushMode } from '@thunderclap-engine/engine/events';
-import { createStormwatch, type Grant } from '@thunderclap-engine/stormwatch';
+import { createStormwatch, type Grant } from '@thunderclap-engine/engine/stormwatch';
 
 declare function toast(text: string): void;
 
@@ -139,7 +137,7 @@ Linking ties the device's anonymous player to a Discord account, so rewards show
 - **Errors are quiet.** A failed or cancelled sign-in gets one short toast ("Discord sign-in did not finish") and the game goes on.
 
 ```ts
-import { createStormwatch } from '@thunderclap-engine/stormwatch';
+import { createStormwatch } from '@thunderclap-engine/engine/stormwatch';
 
 declare function toast(text: string): void;
 declare function flushSave(): void;
@@ -176,7 +174,7 @@ void refreshLink();
 
 ### Desktop and store apps: the browser sign-in
 
-The redirect can't come back to the Electron shell, a Capacitor app or an installed PWA, so there `sw.signInMethod()` answers `'browser'`: `beginBrowserSignIn()` opens Discord in a browser and the game waits for the hub to say the player finished (the [stormwatch reference](../../packages/stormwatch/README.md#browser-sign-in-desktop-store-apps-installed-pwas) has the code). The player ends on the hub's "You're signed in" page, and what happens to that page depends on the platform:
+The redirect can't come back to the Electron shell, a Capacitor app or an installed PWA, so there `sw.signInMethod()` answers `'browser'`: `beginBrowserSignIn()` opens Discord in a browser and the game waits for the hub to say the player finished (the [stormwatch reference](../../src/stormwatch/README.md#browser-sign-in-desktop-store-apps-installed-pwas) has the code). The player ends on the hub's "You're signed in" page, and what happens to that page depends on the platform:
 
 - **iOS (Capacitor):** the client closes the in-app browser sheet and the game is back in front.
 - **Android (Capacitor):** the sign-in opens in a Chrome Custom Tab, which no app can close. The player closes it with the tab's close button or Back, and the game is already signed in when it reappears.
@@ -279,7 +277,7 @@ The engine harness has a page that does this against an in-page fake hub: `pnpm 
 ## Next
 
 - [Events reference](../../src/events/README.md): the envelope, storage layout, caps, batching and every option
-- [Stormwatch reference](../../packages/stormwatch/README.md): the transport's status mapping, the client's calls and the session
+- [Stormwatch reference](../../src/stormwatch/README.md): the transport's status mapping, the client's calls and the session
 - [Analytics reference](../../src/analytics/README.md): fire-and-forget telemetry, for everything that is not a reward fact
 - [Testing your game](testing-your-game.md): the fake host and fixed clock
 - [Getting started](getting-started.md): where the templates are

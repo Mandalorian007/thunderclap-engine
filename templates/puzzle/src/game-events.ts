@@ -4,10 +4,9 @@
  * sends them through a transport the game hands in; it makes no network call itself.
  *
  * Off by default. `HUB_URL` is `null`, so `connectEvents` returns `null`: no client, no player
- * identity, no storage writes, no network. To turn it on, see "Game events" in CLAUDE.md: add
- * `@thunderclap-engine/stormwatch`, set `HUB_URL`, and uncomment the block in `connectEvents`.
- * The template does not depend on that package (like `@thunderclap-engine/host-pwa`), so a game
- * that never wants a hub never installs it.
+ * identity, no storage writes, no network. To turn it on, see "Game events" in CLAUDE.md: set
+ * `HUB_URL`, and uncomment the `@thunderclap-engine/engine/stormwatch` import and the block in
+ * `connectEvents`. Until that import is uncommented, a build ships none of the hub client.
  *
  * Events are facts, never rewards: `pairs.board_cleared` says a board was cleared, in how many
  * moves and how long; the hub's rules turn that into XP or items. Names are `<game_id>.<event>`.
@@ -22,7 +21,7 @@ import {
 } from '@thunderclap-engine/engine/events';
 import type { Host } from '@thunderclap-engine/engine/host';
 import type { StorageLike } from '@thunderclap-engine/engine/save';
-// import { createStormwatch, type Grant } from '@thunderclap-engine/stormwatch';
+// import { createStormwatch, type Grant } from '@thunderclap-engine/engine/stormwatch';
 
 /** The game's id in the hub's manifests; every event name starts with it. */
 export const GAME_ID = 'pairs';
@@ -98,7 +97,7 @@ export function connectEvents(
   if (HUB_URL === null) return null;
   void host;
   void toast;
-  // With `@thunderclap-engine/stormwatch` added, replace the two lines below with:
+  // With the `@thunderclap-engine/engine/stormwatch` import uncommented, replace the two lines below with:
   //
   // const sw = createStormwatch({ hubUrl: HUB_URL, gameId: GAME_ID, host });
   // const signIn = sw.completeSignIn();

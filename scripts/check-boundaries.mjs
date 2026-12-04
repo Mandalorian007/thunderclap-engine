@@ -7,6 +7,11 @@
 //      package.json "exports". Never a relative path into src/, never a subpath outside the map.
 //   3. Files in src/<module>/ import other modules by relative path, never through the package
 //      name (no self-import).
+//   4. The engine core opens no connection (VISION rule 4; E-046). src/stormwatch/ is the one entry
+//      that calls `fetch`, and it is a leaf: no other file under src/ imports it, so a game that
+//      never imports `@thunderclap-engine/engine/stormwatch` ships none of it. Outside it, no
+//      non-test source under src/ reaches a network API (`.fetch`, `sendBeacon(`, `new WebSocket`,
+//      `new XMLHttpRequest`, `new EventSource`) in code; comments and READMEs may show them.
 //
 // Exit 1 and print every violation as `file:line  'specifier'  reason`.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -15,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
+const networkDir = join(srcDir, 'stormwatch');
 const PKG = '@thunderclap-engine/engine';
 
 const exportsMap = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).exports ?? {};
@@ -98,7 +104,24 @@ for (const file of srcFiles) {
     }
     const t = target(file, spec);
     if (t && !inside(t, srcDir)) report(file, line, spec, 'leaves src/');
+    if (t && inside(t, networkDir) && !inside(file, networkDir)) {
+      report(file, line, spec, 'the core never imports stormwatch/ (VISION rule 4, E-046)');
+    }
   }
+}
+
+// 4: network APIs only in src/stormwatch/ (tests excepted: the net interop tests dial a server).
+const NETWORK = /\.fetch\b|\bsendBeacon\s*\(|\bnew\s+(?:WebSocket|XMLHttpRequest|EventSource)\b/;
+for (const file of srcFiles) {
+  if (inside(file, networkDir) || /\.test\.ts$/.test(file) || !/\.ts$/.test(file)) continue;
+  const lines = readFileSync(file, 'utf8').split('\n');
+  lines.forEach((text, i) => {
+    const code = text.trimStart();
+    if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) return;
+    const m = NETWORK.exec(code);
+    if (m)
+      report(file, i + 1, m[0], 'a network call outside src/stormwatch/ (VISION rule 4, E-046)');
+  });
 }
 
 // 2: consumers of the engine inside this repo.

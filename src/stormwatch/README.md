@@ -1,26 +1,29 @@
-# @thunderclap-engine/stormwatch
+# stormwatch
 
-The client for a Stormwatch hub: the HTTP transport that delivers
-[`@thunderclap-engine/engine/events`](../../src/events/README.md) batches to `POST /v1/events`, and
-the Discord sign-in, session and reads around it. The engine opens no connection; this package is
-where the `fetch` lives, and it calls nothing until the game creates it and calls a method. The hub
-URL is always the game's (no URL is built in). No runtime dependencies.
+`@thunderclap-engine/engine/stormwatch`: the client for a Stormwatch hub. It is the HTTP transport
+that delivers [`@thunderclap-engine/engine/events`](../events/README.md) batches to
+`POST /v1/events`, and the Discord sign-in, session and reads around it. The engine core opens no
+connection (VISION rule 4); this entry is where the `fetch` lives, no other entry imports it, and it
+calls nothing until the game creates it and calls a method. The hub URL is always the game's (no URL
+is built in). No runtime dependencies.
 
 ## Install
 
+It ships inside the engine since 2.2.0 (E-046); there is nothing extra to add:
+
 ```sh
-pnpm add @thunderclap-engine/stormwatch @thunderclap-engine/engine
+pnpm add @thunderclap-engine/engine
 ```
 
-It needs `@thunderclap-engine/engine` 2.1.0 or later (its peer range is `>=2.1.0 <3`): the
-`events` entry it delivers first shipped in 2.1.0.
+Before 2.2.0 it was planned as a separate package, `@thunderclap-engine/stormwatch`, which was never
+published. The names are unchanged; only the import path moved.
 
 ## Quick use
 
 <!-- snippet:check -->
 ```ts
 import { createEvents } from '@thunderclap-engine/engine/events';
-import { createStormwatch, type Grant } from '@thunderclap-engine/stormwatch';
+import { createStormwatch, type Grant } from '@thunderclap-engine/engine/stormwatch';
 
 type MyEvents = { 'mygame.run_completed': { level: number } };
 
@@ -43,17 +46,18 @@ if (!sw.getSession()) sw.startDiscordSignIn();
 ```
 
 On the desktop shell, a Capacitor app or an installed PWA the redirect can't come back, so ask
-`signInMethod()` first and use the browser sign-in there (see below).
+`signInMethod()` (a `SignInMethod`: `'redirect'` or `'browser'`) first and use the browser sign-in
+there (see below).
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/index.ts` | Exports |
-| `src/transport.ts` | `stormwatchTransport({ hubUrl, fetch?, playerKey? })`: the `EventsTransport` |
-| `src/client.ts` | `createStormwatch(opts)`, `discordSignInUrl`, `startDiscordSignIn`, `readSessionToken` |
-| `src/http.ts` | `StormwatchError`, `FetchLike`, the hub URL and error-body helpers |
-| `src/types.ts` | The hub's wire types: `Grant`, `StormwatchMe`, `StormwatchAccount`, `StormwatchSession` |
+| `src/stormwatch/index.ts` | Exports |
+| `src/stormwatch/transport.ts` | `stormwatchTransport({ hubUrl, fetch?, playerKey? })` (`StormwatchTransportOptions`): the `EventsTransport` |
+| `src/stormwatch/client.ts` | `createStormwatch(opts)`, `discordSignInUrl`, `startDiscordSignIn`, `readSessionToken` |
+| `src/stormwatch/http.ts` | `StormwatchError`, `FetchLike`, the hub URL and error-body helpers |
+| `src/stormwatch/types.ts` | The hub's wire types: `Grant`, `StormwatchMe`, `StormwatchAccount`, `StormwatchSession` |
 
 ## The transport
 
@@ -82,7 +86,7 @@ is dropped. `allowLoopbackHttp: true` also accepts `http://` to `127.0.0.1`, `lo
 optionally `identity` (default `loadPlayerIdentity` on the same storage and namespace, so it is the
 events client's player), `storage` or `host` (default `defaultHost().storage`), `namespace`
 (`thunderclap`), `fetch`, `page` (a `StormwatchPage`: `location` and `history`, and optionally
-`document` (for `startDiscordSignIn`), `matchMedia` and `navigator`; default `window`), `clock`, `pollMs` (browser sign-in, default
+`document`, a `SignInDocument` (for `startDiscordSignIn`), `matchMedia` and `navigator`; default `window`), `clock`, `pollMs` (browser sign-in, default
 2000) and `allowLoopbackHttp` (default false; tests and local development only: accept `http://`
 to this machine for the hub URL and the browser sign-in's `url`, which otherwise must be
 `https://`). `host` also lends the browser sign-in its `openExternal`, `closeExternal`,
@@ -122,7 +126,7 @@ with the app). There the game opens Discord in the system browser and asks the h
 
 <!-- snippet:check -->
 ```ts
-import { createStormwatch } from '@thunderclap-engine/stormwatch';
+import { createStormwatch } from '@thunderclap-engine/engine/stormwatch';
 
 const sw = createStormwatch({ hubUrl: 'https://hub.example', gameId: 'mygame' });
 
@@ -161,7 +165,7 @@ waits:
 
 <!-- snippet:check -->
 ```ts
-import type { BrowserSignIn } from '@thunderclap-engine/stormwatch';
+import type { BrowserSignIn } from '@thunderclap-engine/engine/stormwatch';
 
 function waitingCopy(signIn: BrowserSignIn): string {
   return signIn.closesBrowser

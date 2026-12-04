@@ -1,6 +1,6 @@
 # engine/events
 
-Durable game events for a backend that rewards play: a stable player identity, a typed event with a fixed envelope, an outbox in storage that survives reloads and offline play, and a sender that batches, retries and dead-letters. The **transport is the game's**: the engine has no `fetch`, `sendBeacon` or socket here (VISION rule 4). `@thunderclap-engine/stormwatch` is one transport (Stormwatch's `POST /v1/events`), but any `(batch) => Promise<{ results, grants }>` works. No dependencies.
+Durable game events for a backend that rewards play: a stable player identity, a typed event with a fixed envelope, an outbox in storage that survives reloads and offline play, and a sender that batches, retries and dead-letters. The **transport is the game's**: the engine has no `fetch`, `sendBeacon` or socket here (VISION rule 4). `@thunderclap-engine/engine/stormwatch` is one transport (Stormwatch's `POST /v1/events`), but any `(batch) => Promise<{ results, grants }>` works. No dependencies.
 
 Use [`engine/analytics`](../analytics/README.md) for fire-and-forget telemetry. Use this when an event must arrive exactly once (it carries an idempotency key and is kept until the backend acknowledges it).
 

@@ -11,7 +11,7 @@ import {
   type EventsReply,
   type EventsTransport,
   EventsTransportError,
-} from '@thunderclap-engine/engine/events';
+} from '../events/index';
 import { errorBody, type FetchLike, hubBase, pickFetch, readJson, retryAfterMs } from './http';
 import type { Grant } from './types';
 

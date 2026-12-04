@@ -8,7 +8,7 @@ import {
   type BrowserSignIn,
   createStormwatch,
   type SignInResult,
-} from '@thunderclap-engine/stormwatch';
+} from '@thunderclap-engine/engine/stormwatch';
 import { createElectronHost } from '../../src';
 import type { CspViolation, FetchOutcome, HubProbe } from './probe';
 

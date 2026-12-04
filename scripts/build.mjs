@@ -27,13 +27,7 @@ const tsc = join(root, 'node_modules', '.bin', 'tsc');
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 
 /** Each build: the folder holding tsconfig.build.json, relative to the repo root. */
-const builds = [
-  '.',
-  'packages/host-capacitor',
-  'packages/host-electron',
-  'packages/host-pwa',
-  'packages/stormwatch',
-];
+const builds = ['.', 'packages/host-capacitor', 'packages/host-electron', 'packages/host-pwa'];
 
 for (const dir of builds) {
   const abs = join(root, dir);

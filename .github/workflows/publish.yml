@@ -70,7 +70,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/tarballs"
           mkdir -p "$out"
-          for dir in . packages/host-capacitor packages/host-electron packages/host-pwa packages/stormwatch; do
+          for dir in . packages/host-capacitor packages/host-electron packages/host-pwa; do
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")
             if [ "$(npm view "$name@$version" version 2>/dev/null || true)" = "$version" ]; then
@@ -90,7 +90,7 @@ jobs:
           done
 
       # Polls every 10 s for up to 10 minutes (registry propagation is usually under a minute),
-      # then installs all five packages at their package.json versions from npm, typechecks and
+      # then installs all four packages at their package.json versions from npm, typechecks and
       # Vite-builds a consumer that imports every entry.
       - name: Install from npm
         run: node scripts/pack-smoke.mjs --from-npm --wait 600

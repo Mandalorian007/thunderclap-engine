@@ -53,7 +53,7 @@ src/ui/hud.ts       DOM widgets registered against layout regions
 
 `src/game-events.ts` reports facts about play to a Stormwatch hub, which grants XP and items and can tie them to a Discord account. It is off: `HUB_URL` is `null`, so nothing is created, stored or sent. To turn it on:
 
-1. Add the hub client: `pnpm add @thunderclap-engine/stormwatch` (`"workspace:*"` inside the engine repo).
+1. The hub client is `@thunderclap-engine/engine/stormwatch`, part of the engine (2.2.0 or later); nothing to install.
 2. Set `GAME_ID` to the id in your hub manifest and `HUB_URL` to the hub's base URL.
 3. Uncomment the `createStormwatch` import and the block in `connectEvents`, and delete the two lines it replaces.
 

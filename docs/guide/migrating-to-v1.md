@@ -152,6 +152,17 @@ pass, exempts the rows under this heading.
 | `host` | `HostFullscreen.active()` | the `active` getter: `host.fullscreen.active`; a custom `Host` writes it as a getter or a plain boolean |
 | `host` | `HostLifecycle.state()` | the `state` getter: `host.lifecycle?.state`; a custom `Host` writes it as a getter or a value |
 
+## Deprecated since v1
+
+These calls are still exported and still work, but are marked `@deprecated` and will go in a later
+major. They arrived with the Stormwatch client, now the entry `@thunderclap-engine/engine/stormwatch`
+(E-046).
+
+| Module | Deprecated call | Replacement |
+| --- | --- | --- |
+| `stormwatch` | `discordSignInUrl(opts)` | `startDiscordSignIn(opts)`: the legacy GET start puts the player key in the URL, and the hub accepts it only with the game's Referer |
+| `stormwatch` | `Stormwatch.signInUrl(returnTo?)` | `Stormwatch.startDiscordSignIn(returnTo?)`, for the same reason |
+
 ## A worked rename
 
 Before (0.x):

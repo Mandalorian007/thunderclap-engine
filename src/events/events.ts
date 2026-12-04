@@ -1,7 +1,7 @@
 /**
  * Game events: typed events with a stable envelope, kept in a durable outbox and sent through a
  * transport the game hands in. The engine opens no connection (VISION rule 4): nothing here
- * calls fetch, sendBeacon or a WebSocket. `@thunderclap-engine/stormwatch` is one transport.
+ * calls fetch, sendBeacon or a WebSocket. `@thunderclap-engine/engine/stormwatch` is one transport.
  *
  * Storage layout, under `<namespace>` (default `thunderclap`):
  *   <ns>:player                    the identity (identity.ts)
@@ -99,7 +99,7 @@ export type DropReason = 'cap' | 'quota';
 export interface EventsOptions<E extends EventMap = EventMap, G = unknown> {
   /** The game's id; every event carries it. */
   gameId: string;
-  /** Sends a batch. The game's (or `@thunderclap-engine/stormwatch`'s); the engine has none. */
+  /** Sends a batch. The game's (or `@thunderclap-engine/engine/stormwatch`'s); the engine has none. */
   transport: EventsTransport<G>;
   /** `schema_version` per event type. Default 1. */
   versions?: { readonly [K in keyof E]?: number };

@@ -9,13 +9,9 @@
  * calls a method.
  */
 
-import {
-  type EventsTransport,
-  loadPlayerIdentity,
-  type PlayerIdentity,
-} from '@thunderclap-engine/engine/events';
-import { defaultHost, type Host } from '@thunderclap-engine/engine/host';
-import type { StorageLike } from '@thunderclap-engine/engine/save';
+import { type EventsTransport, loadPlayerIdentity, type PlayerIdentity } from '../events/index';
+import { defaultHost, type Host } from '../host/index';
+import type { StorageLike } from '../save/index';
 import {
   type BrowserSignIn,
   browserSignIn,

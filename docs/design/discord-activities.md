@@ -73,7 +73,7 @@ sdk.commands.authorize({ client_id, response_type: 'code', scope: ['identify'], 
 
 The call returns `{ code }`. The game posts `code` to its server, and the server exchanges it with `client_id`, `client_secret`, `grant_type=authorization_code` and the `code`. **Discord's sample sends no `redirect_uri`** [D7]. The portal still needs a placeholder redirect (`https://127.0.0.1`) under OAuth2 → Redirects, or `authorize` fails [D7]. `AuthorizeRequest` also accepts PKCE (`code_challenge`, `code_challenge_method: 'S256'`) [D4]. `authenticate({ access_token })` is only needed for SDK commands that require scopes. Stormwatch needs only the Discord user, so the game can skip it and never hold an access token.
 
-**Fit with `/v1/link/discord/code`.** The route takes `{ game_id, player_id, player_key, code, redirect_uri? }`. With `redirect_uri` omitted, `exchangeCode` sends none, which is what an Activity code needs (the comment in `convex/lib/discord.ts` already says "omit it for flows that use none (Activities)"). `@thunderclap-engine/stormwatch` `linkWithCode(code)` already calls it. **The shape fits.** Three things do not fit yet:
+**Fit with `/v1/link/discord/code`.** The route takes `{ game_id, player_id, player_key, code, redirect_uri? }`. With `redirect_uri` omitted, `exchangeCode` sends none, which is what an Activity code needs (the comment in `convex/lib/discord.ts` already says "omit it for flows that use none (Activities)"). `@thunderclap-engine/engine/stormwatch` `linkWithCode(code)` already calls it. **The shape fits.** Three things do not fit yet:
 
 1. **Client credentials.** A code is bound to the application that asked for it. The hub exchanges with its own `DISCORD_CLIENT_ID`/`SECRET`, which belong to the Stormwatch application. An application has one Activity. A Last Rune Activity therefore either lives on the Stormwatch application, which puts a "Launch" entry-point command and the Activity branding on the bot, or on its own application, in which case the hub needs that application's secret. Recommendation: **its own application**, with hub credentials per game (below).
 2. **Origin.** Requests from the frame carry `Origin: https://<client_id>.discordsays.com`. Behind the proxy they are same-origin, but the hub's `api()` wrapper still refuses an unknown `Origin` with `origin_not_allowed`. That origin must be allowed for CORS only, never as a `return_to`.
@@ -131,7 +131,7 @@ What each `Host` member does:
 
 | `Host` member | Activity behaviour |
 |---|---|
-| `kind` | **Proposed `'discord-activity'`** (an engine type change, so it needs a DECISIONS entry). `@thunderclap-engine/stormwatch`'s `signInMethod()` reads `kind`, and an Activity needs a third method, `'activity'`, not `redirect` or `browser`. The alternative is `kind: 'web'` plus the facet, as `host-pwa` does, with `signInMethod` checking `host.discord`. That keeps the engine type unchanged but makes the stormwatch package know about the facet. |
+| `kind` | **Proposed `'discord-activity'`** (an engine type change, so it needs a DECISIONS entry). `@thunderclap-engine/engine/stormwatch`'s `signInMethod()` reads `kind`, and an Activity needs a third method, `'activity'`, not `redirect` or `browser`. The alternative is `kind: 'web'` plus the facet, as `host-pwa` does, with `signInMethod` checking `host.discord`. That keeps the engine type unchanged but makes the stormwatch package know about the facet. |
 | `embed` | `cross-origin-frame` (from the web host). |
 | `openExternal(url, {activation})` | `sdk.commands.openExternalLink({ url })` [D4]. Discord shows its own "leaving Discord" confirm. The call is async (`opened: boolean \| null`), but the `Host` signature is sync, so it returns `'opened'` once `safeExternalUrl` passes and logs a later `opened:false`. A plain `window.open` would be blocked by the frame. |
 | `copyText` / `clipboardWriteAllowed` | The web host's. Clipboard access in the frame needs a Phase 0 check, and `manual` is the fallback as on itch. |
@@ -144,7 +144,7 @@ What each `Host` member does:
 
 **Network prefix.** The game passes `hubUrl: '/.proxy/stormwatch'` to `createStormwatch`. The portal mapping is `/stormwatch` → `<deployment>.convex.site`. E-043 already allows a relative `hubUrl`, and `hubBase()` only trims slashes. **No `patchUrlMappings`:** it monkey-patches global `fetch`, `WebSocket`, XHR and DOM `src` [D2], which is exactly the global side effect an engine package must not have.
 
-**Stormwatch helper (in `@thunderclap-engine/stormwatch`, not the host).**
+**Stormwatch helper (in `@thunderclap-engine/engine/stormwatch`, not the host).**
 
 ```ts
 signInWithActivity(host.discord)  // authorizeCode() → linkWithCode(code) → session
@@ -172,7 +172,7 @@ All of these are small and stay inside `convex/http.ts` and the manifests:
 | Phase | What | Who | Exit |
 |---|---|---|---|
 | **0. Probe** (1 day) | A dedicated test application (not the Stormwatch bot). The `/` mapping points to a static probe page (WebGPU, storage across relaunch and restart, clipboard, `Origin` and IP headers echoed by a tiny mapped endpoint). Run it on Windows, macOS, Linux, browser, iOS and Android. | The PM or user creates the app; one engineer writes the page | A table per client in this doc. **Go/no-go:** desktop Windows/macOS must pass WebGPU. |
-| **1. Host package** | `@thunderclap-engine/host-discord-activity` as sketched, plus a DECISIONS entry for the `HostKind`, unit tests and a fake-parent harness. Add `signInWithActivity` to `@thunderclap-engine/stormwatch`. | Engine workstream | `pnpm check` and the harness are green. |
+| **1. Host package** | `@thunderclap-engine/host-discord-activity` as sketched, plus a DECISIONS entry for the `HostKind`, unit tests and a fake-parent harness. Add `signInWithActivity` to `@thunderclap-engine/engine/stormwatch`. | Engine workstream | `pnpm check` and the harness are green. |
 | **2. Hub** | Changes 1–3 and 5 above, behind the manifest's `activity` field (absent means unchanged). | Stormwatch workstream | Hub tests cover `flow: "activity"`, the CORS-only origin and rate-limit keying. |
 | **3. Last Rune in Discord** | `bootHost()` adds `inDiscordActivity()` and a dynamic import. The Stormwatch hub URL becomes `/.proxy/stormwatch` in the Activity. A layout check covers PIP and grid at the frame's real sizes (a first-time-player screenshot pass per D-027). Supported platforms are set from the Phase 0 table, mobile off unless storage option (b) is decided. | Game workstream + PM | Playable in a voice channel on desktop. Events and grants arrive. |
 | **4. Mobile** (optional) | Only if Phase 0 shows WebGPU on iOS/Android *and* a storage decision is made. | PM decides | — |
@@ -213,4 +213,4 @@ Other:
 - [W8] JacobPoteet/LunchSpecial PR #261 (mobile app drops Activity `localStorage` on quit; 0/40 devices returned) and issue #251: https://github.com/JacobPoteet/LunchSpecial/pull/261, https://github.com/JacobPoteet/LunchSpecial/issues/251
 - [W9] WebKit, Tracking Prevention (third-party storage partitioned and ephemeral): https://webkit.org/tracking-prevention/
 
-Local: engine `docs/DECISIONS.md` E-043, E-044; `src/host/types.ts`; `packages/host-pwa/src/host.ts`; `packages/stormwatch/src/client.ts`. Stormwatch `docs/game-events.md`, `convex/http.ts` (`/v1/link/discord/code`, `api()`, `ipKey`), `convex/lib/discord.ts` (`exchangeCode`), `src/features/games/lastrune.ts` (origins). Last Rune `games/last-rune/boot-host.ts`, `vite.config.ts` (`base: './'`), `dist/index.html`.
+Local: engine `docs/DECISIONS.md` E-043, E-044; `src/host/types.ts`; `packages/host-pwa/src/host.ts`; `src/stormwatch/client.ts`. Stormwatch `docs/game-events.md`, `convex/http.ts` (`/v1/link/discord/code`, `api()`, `ipKey`), `convex/lib/discord.ts` (`exchangeCode`), `src/features/games/lastrune.ts` (origins). Last Rune `games/last-rune/boot-host.ts`, `vite.config.ts` (`base: './'`), `dist/index.html`.
